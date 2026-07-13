@@ -110,6 +110,8 @@ let keyConfig = parseKeyConfig(localStorage.getItem(KEY_CONFIG_STORAGE_KEY))
 /** @type {{ lane: 'left' | 'right', index: number } | null} */
 let capturedBinding = null
 let videoSeparated = localStorage.getItem(VIDEO_LAYOUT_STORAGE_KEY) === 'separate'
+let videoDurationMs = 0
+let nextVideoDurationPollAt = 0
 
 const canvas = /** @type {HTMLCanvasElement} */ (getElement('#highway'))
 const optionalContext = canvas.getContext('2d')
@@ -141,6 +143,10 @@ const playerFrame = getElement('#player-frame')
 const mediaPanel = getElement('.media-panel')
 const highwayWrap = getElement('.highway-wrap')
 const videoLayoutButton = getButton('#video-layout-button')
+const highwayBody = getElement('#highway-body')
+const videoSeek = getElement('#video-seek')
+const videoSeekInput = getInput('#video-seek-input')
+const videoDurationOutput = getElement('#video-duration')
 
 for (const [index, denominator] of GRID_DENOMINATORS.entries()) {
   const button = document.createElement('button')
@@ -166,6 +172,7 @@ getButton('#result-exit-play').addEventListener('click', exitPlayMode)
 getElement('#video-form').addEventListener('submit', loadYouTubeVideo)
 retryVideoButton.addEventListener('click', retryYouTubeVideo)
 videoLayoutButton.addEventListener('click', toggleVideoLayout)
+videoSeekInput.addEventListener('input', seekFromVideoRange)
 getButton('#reset-keys').addEventListener('click', resetKeyConfig)
 undoButton.addEventListener('click', undo)
 redoButton.addEventListener('click', redo)
@@ -175,6 +182,7 @@ applyTapBpmButton.addEventListener('click', applyTapTempo)
 getElement('#export-chart').addEventListener('click', exportChart)
 getElement('#import-chart').addEventListener('click', () => chartFileInput.click())
 chartFileInput.addEventListener('change', importChart)
+highwayWrap.addEventListener('wheel', handleEditorWheel, { passive: false })
 for (const button of document.querySelectorAll('[data-lane]')) {
   button.addEventListener('click', () => {
     const lane = Number(/** @type {HTMLElement} */ (button).dataset.lane)
@@ -201,6 +209,7 @@ requestAnimationFrame(frame)
 
 /** @param {number} now */
 function frame(now) {
+  updateVideoDuration(now)
   if (editorState.isPlaying) {
     if (youtubePlayer === null || chart.youtubeVideoId === '') {
       editorState.positionMs = Math.max(0, Math.round(playbackOriginMs + now - playbackStartedAt))
@@ -247,6 +256,7 @@ function render() {
   )
   const isRange = timing !== chart.globalTiming
   positionOutput.textContent = formatTime(editorState.positionMs)
+  if (videoDurationMs > 0) videoSeekInput.value = String(Math.min(editorState.positionMs, videoDurationMs))
   playIcon.textContent = editorState.isPlaying ? 'Ⅱ' : '▶'
   activeSource.textContent = isRange ? 'RANGE' : 'GLOBAL'
   activeSource.style.color = isRange ? 'var(--coral)' : 'var(--acid)'
@@ -410,6 +420,25 @@ function handleKeyboard(event) {
     const denominator = GRID_DENOMINATORS[index]
     if (denominator !== undefined) setGrid(denominator)
   }
+}
+
+/** @param {WheelEvent} event */
+function handleEditorWheel(event) {
+  if (appMode !== 'editor' || editorState.isPlaying || Math.abs(event.deltaY) < Math.abs(event.deltaX)) return
+  event.preventDefault()
+
+  const deltaPixels = event.deltaMode === WheelEvent.DOM_DELTA_LINE
+    ? event.deltaY * 16
+    : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+      ? event.deltaY * highwayWrap.clientHeight
+      : event.deltaY
+  const visibleTimelineHeight = Math.max(1, highwayWrap.clientHeight * 0.82)
+  const deltaMs = Math.round(deltaPixels * 4_000 / visibleTimelineHeight)
+  updateState({
+    ...editorState,
+    positionMs: Math.max(0, editorState.positionMs + deltaMs),
+    selectedNote: null,
+  })
 }
 
 function renderKeyConfig() {
@@ -701,6 +730,7 @@ async function loadYouTubeVideo(event) {
 /** @param {string} videoId */
 async function cueYouTubeVideo(videoId) {
   const request = ++videoLoadRequest
+  resetVideoDuration()
   videoSourceInput.value = videoId
   setVideoStatus('API LOADING', 'CONNECTING TO YOUTUBE', false)
   try {
@@ -767,6 +797,7 @@ function handleYouTubeState(state) {
 /** @param {number} code */
 function handleYouTubeError(code) {
   editorState.isPlaying = false
+  resetVideoDuration()
   resetYouTubeClock(false)
   setVideoStatus(
     'VIDEO ERROR',
@@ -797,6 +828,37 @@ function pauseForInterruption() {
 function resetYouTubeClock(isPlaying, now = performance.now()) {
   const mediaTimeMs = youtubePlayer?.getCurrentTimeMs() ?? editorState.positionMs
   youtubeClock = createMediaClock(mediaTimeMs, now, isPlaying)
+}
+
+/** @param {number} now */
+function updateVideoDuration(now) {
+  if (youtubePlayer === null || chart.youtubeVideoId === '' || videoDurationMs > 0 || now < nextVideoDurationPollAt) return
+  nextVideoDurationPollAt = now + 250
+  const durationMs = youtubePlayer.getDurationMs()
+  if (durationMs <= 0) return
+  videoDurationMs = durationMs
+  videoSeekInput.max = String(durationMs)
+  videoDurationOutput.textContent = formatTime(durationMs)
+  videoSeek.hidden = false
+  highwayBody.classList.add('has-duration')
+}
+
+function resetVideoDuration() {
+  videoDurationMs = 0
+  nextVideoDurationPollAt = 0
+  videoSeekInput.max = '0'
+  videoSeekInput.value = '0'
+  videoDurationOutput.textContent = '--:--.---'
+  videoSeek.hidden = true
+  highwayBody.classList.remove('has-duration')
+}
+
+function seekFromVideoRange() {
+  if (appMode !== 'editor' || youtubePlayer === null || videoDurationMs <= 0) return
+  const positionMs = Math.max(0, Math.min(videoDurationMs, Math.round(Number(videoSeekInput.value))))
+  editorState = { ...editorState, positionMs, selectedNote: null }
+  youtubePlayer.seekToMs(positionMs)
+  resetYouTubeClock(editorState.isPlaying)
 }
 
 /**
@@ -987,6 +1049,7 @@ function restoreSnapshot(snapshot) {
   if (chart.youtubeVideoId !== '') void cueYouTubeVideo(chart.youtubeVideoId)
   else if (youtubePlayer !== null) {
     youtubePlayer.pause()
+    resetVideoDuration()
     resetYouTubeClock(false)
   }
 }

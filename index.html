@@ -66,9 +66,10 @@
               <strong id="active-bpm">180 BPM</strong>
             </div>
           </div>
-          <div class="highway-wrap">
-            <canvas id="highway" tabindex="0" aria-label="2レーン譜面表示"></canvas>
-            <div id="play-hud" class="play-hud" hidden>
+          <div id="highway-body" class="highway-body">
+            <div class="highway-wrap">
+              <canvas id="highway" tabindex="0" aria-label="2レーン譜面表示"></canvas>
+              <div id="play-hud" class="play-hud" hidden>
               <output id="judgment-output">READY</output>
               <div><strong id="combo-output">0</strong><span>COMBO</span></div>
               <div><strong id="score-output">0</strong><span>SCORE</span></div>
@@ -97,9 +98,15 @@
                 <button id="result-exit-play" type="button">EDITOR</button>
               </div>
             </section>
-            <div class="lane-labels" aria-hidden="true">
-              <span id="left-lane-label">LEFT · A S D F</span>
-              <span id="right-lane-label">J K L ; · RIGHT</span>
+              <div class="lane-labels" aria-hidden="true">
+                <span id="left-lane-label">LEFT · A S D F</span>
+                <span id="right-lane-label">J K L ; · RIGHT</span>
+              </div>
+            </div>
+            <div id="video-seek" class="video-seek" hidden>
+              <output id="video-duration">--:--.---</output>
+              <input id="video-seek-input" type="range" min="0" max="0" step="1" value="0" aria-label="動画位置" />
+              <span>00:00.000</span>
             </div>
           </div>
           <div class="lane-actions">

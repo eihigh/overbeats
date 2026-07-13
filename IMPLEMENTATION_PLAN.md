@@ -221,6 +221,8 @@ isPlaying: boolean
 - lane action: `positionMs` に最も近い有効 grid 時刻へ対象 lane のノートを置く。同じ lane に既存ノートがあれば、空くまで未来方向へ grid 1 個ずつ進める。追加したノートを選択し、position もその時刻へ移す。
 - `ArrowUp`: timing range 境界を考慮した次の grid 時刻へ移動する。
 - `ArrowDown`: timing range 境界を考慮した前の grid 時刻へ移動する。0 ms 未満には移動しない。
+- 譜面上の wheel / trackpad scroll: grid に snap せず、Canvas の時間スケールに沿って連続 millisecond で移動する。下方向は未来、上方向は過去とし、Play 中は無視する。
+- YouTube duration を取得できた場合は譜面横に縦シークバーを表示する。下端を 0 ms、上端を動画終了時刻とし、整数 millisecond で直接 seek する。
 - 再生中は Space とプレイ停止用 UI 以外の編集コマンドを無視する。
 - input、textarea、select にフォーカス中はグローバルショートカットを発火しない。
 

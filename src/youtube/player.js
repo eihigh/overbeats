@@ -13,6 +13,7 @@ export const YOUTUBE_PLAYER_STATE = {
  *   cueVideoById: (videoId: string) => void,
  *   seekTo: (seconds: number, allowSeekAhead: boolean) => void,
  *   getCurrentTime: () => number,
+ *   getDuration: () => number,
  *   destroy: () => void,
  * }} RawYouTubePlayer
  * @typedef {{
@@ -21,6 +22,7 @@ export const YOUTUBE_PLAYER_STATE = {
  *   cue: (videoId: string) => void,
  *   seekToMs: (timeMs: number) => void,
  *   getCurrentTimeMs: () => number,
+ *   getDurationMs: () => number,
  *   destroy: () => void,
  * }} YouTubePlayer
  * @typedef {{
@@ -43,6 +45,10 @@ export function wrapYouTubePlayer(player) {
     cue: (videoId) => player.cueVideoById(videoId),
     seekToMs: (timeMs) => player.seekTo(Math.max(0, timeMs) / 1_000, true),
     getCurrentTimeMs: () => Math.max(0, Math.round(player.getCurrentTime() * 1_000)),
+    getDurationMs: () => {
+      const duration = player.getDuration()
+      return Number.isFinite(duration) ? Math.max(0, Math.round(duration * 1_000)) : 0
+    },
     destroy: () => player.destroy(),
   }
 }

@@ -397,6 +397,16 @@ button {
 	letter-spacing: 0;
 }
 
+.highway-body {
+	min-height: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.highway-body.has-duration {
+	grid-template-columns: minmax(0, 1fr) 44px;
+}
+
 .timing-readout {
 	display: flex;
 	align-items: baseline;
@@ -418,8 +428,53 @@ button {
 	position: relative;
 	min-height: 0;
 	overflow: hidden;
+	overscroll-behavior: contain;
 	border-block: 1px solid var(--line);
 	background: #11120f;
+}
+
+.video-seek {
+	min-height: 0;
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr) auto;
+	justify-items: center;
+	gap: 8px;
+	padding: 4px 5px;
+	border-block: 1px solid var(--line);
+	border-left: 1px solid var(--line);
+	background: #171815;
+}
+
+.video-seek[hidden] {
+	display: none;
+}
+
+.video-seek output,
+.video-seek span {
+	font-family: "SFMono-Regular", Consolas, monospace;
+	font-size: 7px;
+	white-space: nowrap;
+}
+
+.video-seek output {
+	color: var(--cyan);
+}
+
+.video-seek span {
+	color: var(--muted);
+}
+
+#video-seek-input {
+	width: 28px;
+	height: 100%;
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	accent-color: var(--acid);
+	cursor: ns-resize;
+	direction: rtl;
+	writing-mode: vertical-lr;
 }
 
 #highway {
@@ -610,6 +665,14 @@ button {
 
 #app.play-mode .workspace {
 	display: block;
+}
+
+#app.play-mode .highway-body.has-duration {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+#app.play-mode .video-seek {
+	display: none;
 }
 
 #app.play-mode .highway-section {

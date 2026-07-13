@@ -6,12 +6,14 @@ describe('YouTube player adapter', () => {
   it('converts between milliseconds and YouTube seconds', () => {
     const rawPlayer = createRawPlayer()
     rawPlayer.getCurrentTime.mockReturnValue(12.3456)
+    rawPlayer.getDuration.mockReturnValue(123.4567)
     const player = wrapYouTubePlayer(rawPlayer)
 
     player.seekToMs(2_500)
 
     expect(rawPlayer.seekTo).toHaveBeenCalledWith(2.5, true)
     expect(player.getCurrentTimeMs()).toBe(12_346)
+    expect(player.getDurationMs()).toBe(123_457)
   })
 
   it('forwards playback, cue, and destroy commands', () => {
@@ -37,6 +39,7 @@ function createRawPlayer() {
     cueVideoById: vi.fn(),
     seekTo: vi.fn(),
     getCurrentTime: vi.fn(() => 0),
+    getDuration: vi.fn(() => 0),
     destroy: vi.fn(),
   }
 }

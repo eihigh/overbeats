@@ -47,6 +47,8 @@ npm run build
 - `1`〜`9`: グリッド選択
 - `A S D F` / `J K L ;`: 左右レーンへノート追加
 - `ArrowUp` / `ArrowDown`: 前後のグリッドへ移動
+- 譜面上のwheel / trackpad scroll: snapなしで時間軸を前後へ移動
+- 動画duration取得時の縦シークバー: 下端0ms、上端動画終了時刻で直接seek
 - `Enter`: 次のノートを選択
 - `Backspace`: 選択ノートを削除。未選択なら前のノートを選択
 - `Command/Ctrl + Z`: 元に戻す
