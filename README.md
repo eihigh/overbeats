@@ -34,6 +34,7 @@ npm run build
 - 動画再生中のanchor調整に使えるglobal/range対応メトロノーム
 - YouTube URL、短縮 URL、video ID の読み込み
 - YouTube IFrame Playerとeditorのplay/pause/seek同期
+- 動画をCanvas背面に表示する既定レイアウトと、保存可能な分離表示切替
 - 250ms再同期と50ms drift補正を行うYouTube時刻補間
 - PERFECT/GREAT/GOOD/MISS判定、score、comboの純粋ロジック
 - beat pulse、hi-speed、pause menu、resultを備えたPlay mode

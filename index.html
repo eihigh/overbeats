@@ -37,9 +37,12 @@
         <section class="media-panel" aria-label="YouTube 動画">
           <div class="media-heading">
             <span class="eyebrow">YOUTUBE SOURCE</span>
-            <span id="video-state">NO VIDEO</span>
+            <div class="media-heading-actions">
+              <span id="video-state">NO VIDEO</span>
+              <button id="video-layout-button" class="text-button" type="button" aria-pressed="false">SEPARATE VIDEO</button>
+            </div>
           </div>
-          <div class="player-frame">
+          <div id="player-frame" class="player-frame">
             <div id="youtube-player" class="player-placeholder">NO VIDEO LOADED</div>
           </div>
           <form id="video-form" class="video-form">

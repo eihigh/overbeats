@@ -274,6 +274,26 @@ button {
 	margin-bottom: 14px;
 }
 
+.media-heading-actions {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 5px;
+}
+
+.media-heading-actions .text-button {
+	height: 26px;
+	padding: 0 7px;
+	border: 1px solid var(--line);
+	white-space: nowrap;
+}
+
+.media-heading-actions .text-button:hover,
+.media-heading-actions .text-button:focus-visible {
+	border-color: var(--cyan);
+	outline: 0;
+}
+
 #video-state {
 	color: var(--cyan);
 	font-size: 10px;
@@ -292,6 +312,16 @@ button {
 .player-placeholder {
 	width: 100%;
 	height: 100%;
+}
+
+.highway-wrap>.player-frame {
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	width: 100%;
+	height: 100%;
+	aspect-ratio: auto;
+	border: 0;
 }
 
 .player-placeholder {
@@ -393,6 +423,8 @@ button {
 }
 
 #highway {
+	position: relative;
+	z-index: 1;
 	width: 100%;
 	height: 100%;
 	display: block;
@@ -406,6 +438,7 @@ button {
 .play-hud {
 	position: absolute;
 	inset: 0;
+	z-index: 2;
 	display: grid;
 	grid-template-columns: 1fr auto auto;
 	align-content: start;

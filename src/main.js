@@ -53,6 +53,7 @@ import {
 
 const STORAGE_KEY = 'overbeats.chart.v1'
 const LIBRARY_STORAGE_KEY = 'overbeats.library.v1'
+const VIDEO_LAYOUT_STORAGE_KEY = 'overbeats.video-layout.v1'
 const KEY_CONFIG_STORAGE_KEY = 'overbeats.keys.v1'
 const SUPPORTED_VIEWPORT = window.matchMedia('(min-width: 1024px)')
 
@@ -108,6 +109,7 @@ let metronomeAudioContext = null
 let keyConfig = parseKeyConfig(localStorage.getItem(KEY_CONFIG_STORAGE_KEY))
 /** @type {{ lane: 'left' | 'right', index: number } | null} */
 let capturedBinding = null
+let videoSeparated = localStorage.getItem(VIDEO_LAYOUT_STORAGE_KEY) === 'separate'
 
 const canvas = /** @type {HTMLCanvasElement} */ (getElement('#highway'))
 const optionalContext = canvas.getContext('2d')
@@ -135,6 +137,10 @@ const retryVideoButton = getButton('#retry-video')
 const keyConfigMessage = getElement('#key-config-message')
 const libraryView = getElement('#library-view')
 const libraryList = getElement('#library-list')
+const playerFrame = getElement('#player-frame')
+const mediaPanel = getElement('.media-panel')
+const highwayWrap = getElement('.highway-wrap')
+const videoLayoutButton = getButton('#video-layout-button')
 
 for (const [index, denominator] of GRID_DENOMINATORS.entries()) {
   const button = document.createElement('button')
@@ -159,6 +165,7 @@ getButton('#retry-play').addEventListener('click', retryPlay)
 getButton('#result-exit-play').addEventListener('click', exitPlayMode)
 getElement('#video-form').addEventListener('submit', loadYouTubeVideo)
 retryVideoButton.addEventListener('click', retryYouTubeVideo)
+videoLayoutButton.addEventListener('click', toggleVideoLayout)
 getButton('#reset-keys').addEventListener('click', resetKeyConfig)
 undoButton.addEventListener('click', undo)
 redoButton.addEventListener('click', redo)
@@ -177,6 +184,7 @@ for (const button of document.querySelectorAll('[data-lane]')) {
 
 syncChartInputs()
 renderKeyConfig()
+applyVideoLayout()
 persistLibrary()
 applyHashRoute()
 if (chart.youtubeVideoId !== '') void cueYouTubeVideo(chart.youtubeVideoId)
@@ -254,9 +262,10 @@ function render() {
 /** @param {CanvasRenderingContext2D} drawing @param {number} width @param {number} height */
 function drawHighway(drawing, width, height) {
   drawing.clearRect(0, 0, width, height)
-  drawing.fillStyle = '#11120f'
+  const showVideoBehindChart = !videoSeparated && chart.youtubeVideoId !== ''
+  drawing.fillStyle = showVideoBehindChart ? 'rgba(17, 18, 15, 0.58)' : '#11120f'
   drawing.fillRect(0, 0, width, height)
-  drawing.fillStyle = '#191a16'
+  drawing.fillStyle = showVideoBehindChart ? 'rgba(25, 26, 22, 0.2)' : '#191a16'
   drawing.fillRect(0, 0, width / 2, height)
   drawing.strokeStyle = '#3a3c35'
   drawing.lineWidth = 1
@@ -473,6 +482,20 @@ function resetKeyConfig() {
   keyConfigMessage.textContent = 'DEFAULT KEYS RESTORED'
   keyConfigMessage.classList.remove('error')
   renderKeyConfig()
+}
+
+function toggleVideoLayout() {
+  videoSeparated = !videoSeparated
+  localStorage.setItem(VIDEO_LAYOUT_STORAGE_KEY, videoSeparated ? 'separate' : 'overlay')
+  applyVideoLayout()
+}
+
+function applyVideoLayout() {
+  if (videoSeparated) mediaPanel.insertBefore(playerFrame, getElement('#video-form'))
+  else highwayWrap.prepend(playerFrame)
+  videoLayoutButton.textContent = videoSeparated ? 'OVERLAY VIDEO' : 'SEPARATE VIDEO'
+  videoLayoutButton.setAttribute('aria-pressed', String(videoSeparated))
+  document.querySelector('#app')?.classList.toggle('video-separated', videoSeparated)
 }
 
 function toggleAppMode() {

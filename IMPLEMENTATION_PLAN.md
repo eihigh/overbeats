@@ -197,8 +197,8 @@ gridTimeMs(n) = round(anchorMs + n * intervalMs)
 
 レイアウト:
 
-- 左: YouTube player と再生コントロール
-- 中央: 2 レーンの縦スクロール譜面。判定位置を固定し、時間軸側を動かす
+- 左: YouTube source と再生コントロール。任意で動画を分離表示する
+- 中央: YouTube player 全面に重ねる 2 レーンの縦スクロール譜面。判定位置を固定し、時間軸側を動かす
 - 右: 曲情報、global timing、timing range 一覧、grid、現在 ms、選択ノート、保存状態
 - 画面下: 操作説明ではなく、現在の action と割り当てキーを示すコンパクトなステータスバー
 
@@ -238,7 +238,7 @@ Tap tempo:
 
 ### 5.3 Play
 
-- YouTube player 全面に Canvas を重ねる。操作 UI は最小限にし、フォーカスが iframe に奪われないよう overlay 側で入力を取る。
+- Editor、Play とも YouTube player 全面に Canvas を重ねる。動画の分離表示は任意とし、フォーカスが iframe に奪われないよう overlay 側で入力を取る。
 - 開始前に 3、2、1 のカウントダウンを表示し、ユーザー操作を起点に動画再生する。
 - ノーツは上から判定線へ落下する細い棒として描画する。
 - 現在時刻の effective timing が示す四分音符の位相から背景ガイドの opacity を周期変化させ、BPM range 内でも拍を見失いにくくする。
