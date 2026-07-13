@@ -21,6 +21,7 @@
           <span class="mode-label">CHART EDITOR / v0.1</span>
         </div>
         <div class="transport">
+          <button id="library-button" class="mode-button" type="button">LIBRARY</button>
           <button id="mode-button" class="mode-button" type="button">PLAY CHART</button>
           <button id="undo-button" class="history-button" type="button" aria-label="元に戻す" title="元に戻す (Command+Z)">↶</button>
           <button id="redo-button" class="history-button" type="button" aria-label="やり直す" title="やり直す (Command+Shift+Z)">↷</button>
@@ -48,6 +49,7 @@
             <button class="command-button" type="submit">LOAD VIDEO</button>
           </form>
           <p id="video-message" class="data-message" role="status">READY FOR SOURCE</p>
+          <button id="retry-video" class="retry-video" type="button" hidden>RETRY VIDEO</button>
         </section>
 
         <section class="highway-section" aria-label="譜面">
@@ -93,13 +95,13 @@
               </div>
             </section>
             <div class="lane-labels" aria-hidden="true">
-              <span>LEFT · A S D F</span>
-              <span>J K L ; · RIGHT</span>
+              <span id="left-lane-label">LEFT · A S D F</span>
+              <span id="right-lane-label">J K L ; · RIGHT</span>
             </div>
           </div>
           <div class="lane-actions">
-            <button type="button" data-lane="0"><kbd>A S D F</kbd><span>LEFT NOTE</span></button>
-            <button type="button" data-lane="1"><span>RIGHT NOTE</span><kbd>J K L ;</kbd></button>
+            <button type="button" data-lane="0"><kbd id="left-key-hint">A S D F</kbd><span>LEFT NOTE</span></button>
+            <button type="button" data-lane="1"><span>RIGHT NOTE</span><kbd id="right-key-hint">J K L ;</kbd></button>
           </div>
         </section>
 
@@ -142,6 +144,22 @@
               <button id="apply-tap-bpm" class="command-button" type="button" disabled>APPLY BPM</button>
             </div>
             <p id="tap-message" class="data-message" role="status">TAP TWICE TO MEASURE</p>
+          </section>
+
+          <section class="inspector-section">
+            <div class="inspector-title">
+              <span class="eyebrow">KEY CONFIG</span>
+              <button id="reset-keys" class="text-button" type="button">RESET</button>
+            </div>
+            <div class="key-config-row">
+              <span>LEFT</span>
+              <div id="left-key-slots" class="key-slots"></div>
+            </div>
+            <div class="key-config-row">
+              <span>RIGHT</span>
+              <div id="right-key-slots" class="key-slots"></div>
+            </div>
+            <p id="key-config-message" class="data-message" role="status">SELECT A SLOT TO CAPTURE</p>
           </section>
 
           <section class="inspector-section range-section">
@@ -187,6 +205,21 @@
         <span><kbd>⌫</kbd> PREVIOUS / DELETE</span>
         <span class="command-accent">TYPE FAST. STAY ON BEAT.</span>
       </footer>
+
+      <section id="library-view" class="library-view" aria-labelledby="library-title" hidden>
+        <header>
+          <div>
+            <span class="eyebrow">LOCAL CHARTS</span>
+            <h2 id="library-title">LIBRARY</h2>
+          </div>
+          <div class="library-commands">
+            <button id="new-chart" type="button">NEW CHART</button>
+            <button id="library-import" type="button">IMPORT JSON</button>
+            <button id="close-library" type="button">CLOSE</button>
+          </div>
+        </header>
+        <div id="library-list" class="library-list"></div>
+      </section>
     </div>
     <script type="module" src="/src/main.js"></script>
   </body>

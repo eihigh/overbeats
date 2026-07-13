@@ -362,7 +362,7 @@ editor.laneRight: KeyJ, KeyK, KeyL, Semicolon
 - [x] 120 BPM 相当の Tab 入力から妥当な候補値が得られる。
 - [x] BPM 候補を global と選択中 range のどちらにも適用できる。
 - [x] メトロノームが effective timing の BPM、anchor、range 切替へ追従する。
-- [ ] 無効、埋め込み禁止、削除済み動画で復帰可能なエラー UI を表示する。
+- [x] 無効、埋め込み禁止、削除済み動画で復帰可能なエラー UI を表示する。
 
 ### Phase 4: Play core
 
@@ -386,18 +386,18 @@ editor.laneRight: KeyJ, KeyK, KeyL, Semicolon
 
 実装内容:
 
-- [ ] key capture UI、衝突検証、設定保存
-- [ ] chart 一覧、新規作成、複製、削除
-- [ ] import/export UX と確認 dialog
-- [ ] サンプル譜面
+- [x] key capture UI、衝突検証、設定保存
+- [x] chart 一覧、新規作成、複製、削除
+- [x] import/export UX と確認 dialog
+- [x] サンプル譜面
 
 受け入れ条件:
 
 - [x] ブラウザ再起動後も譜面が残る。
-- [ ] ブラウザ再起動後もキー設定が残る。
-- [ ] 特殊配列を想定し、表示文字が変わっても設定した `code` による action が発火する。
+- [x] ブラウザ再起動後もキー設定が残る。
+- [x] 特殊配列を想定し、表示文字が変わっても設定した `code` による action が発火する。
 - [x] 不正 JSON の import で既存データが失われない。
-- [ ] 削除は確認後のみ実行される。
+- [x] 削除は確認後のみ実行される。
 
 ### Phase 6: 仕上げと公開
 
@@ -406,11 +406,11 @@ editor.laneRight: KeyJ, KeyK, KeyL, Semicolon
 - [x] tablet landscape 1024x768、desktop 1280x720 と 1920x1080 での responsive 調整
 - [x] 譜面領域と lane action を `100dvh` 内へ収める
 - [x] devicePixelRatio 対応 Canvas
-- [ ] visibility change、フォーカス喪失、YouTube error の処理
-- [ ] GitHub Actions で test/typecheck/build
+- [x] visibility change、フォーカス喪失、YouTube error の処理
+- [x] GitHub Actions で test/typecheck/build
 - [ ] GitHub Pages deploy workflow
 - [x] README に起動方法と操作を記載
-- [ ] README に譜面 JSON 仕様を記載
+- [x] README に譜面 JSON 仕様を記載
 
 受け入れ条件:
 

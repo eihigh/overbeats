@@ -17,8 +17,23 @@ import {
 } from './editor/history.js'
 import { addTempoTap, calculateTapBpm } from './editor/tap-tempo.js'
 import { getMetronomeBeatTimes } from './editor/metronome.js'
+import {
+  createDefaultKeyConfig,
+  formatKeyCode,
+  getLaneForCode,
+  parseKeyConfig,
+  setKeyBinding,
+} from './input/key-config.js'
 import { parseChartJson, serializeChart } from './chart/codec.js'
 import { validateChart } from './chart/schema.js'
+import {
+  deleteChart,
+  duplicateChart,
+  getActiveChart,
+  loadChartLibrary,
+  saveChartToLibrary,
+  selectChart,
+} from './chart/repository.js'
 import {
   createJudgeState,
   judgeInput,
@@ -37,9 +52,9 @@ import {
 } from './youtube/player.js'
 
 const STORAGE_KEY = 'overbeats.chart.v1'
+const LIBRARY_STORAGE_KEY = 'overbeats.library.v1'
+const KEY_CONFIG_STORAGE_KEY = 'overbeats.keys.v1'
 const SUPPORTED_VIEWPORT = window.matchMedia('(min-width: 1024px)')
-const LEFT_CODES = new Set(['KeyA', 'KeyS', 'KeyD', 'KeyF'])
-const RIGHT_CODES = new Set(['KeyJ', 'KeyK', 'KeyL', 'Semicolon'])
 
 /**
  * @typedef {{
@@ -48,8 +63,14 @@ const RIGHT_CODES = new Set(['KeyJ', 'KeyK', 'KeyL', 'Semicolon'])
  * }} EditorSnapshot
  */
 
+let chartLibrary = loadChartLibrary(
+  localStorage.getItem(LIBRARY_STORAGE_KEY),
+  localStorage.getItem(STORAGE_KEY),
+  createSampleChart,
+  Date.now(),
+)
 /** @type {import('./chart/schema.js').Chart} */
-let chart = loadChart()
+let chart = getActiveChart(chartLibrary)
 /** @type {import('./editor/commands.js').EditorState} */
 let editorState = {
   positionMs: 0,
@@ -84,6 +105,9 @@ let metronomeEnabled = false
 let previousMetronomePositionMs = null
 /** @type {AudioContext | null} */
 let metronomeAudioContext = null
+let keyConfig = parseKeyConfig(localStorage.getItem(KEY_CONFIG_STORAGE_KEY))
+/** @type {{ lane: 'left' | 'right', index: number } | null} */
+let capturedBinding = null
 
 const canvas = /** @type {HTMLCanvasElement} */ (getElement('#highway'))
 const optionalContext = canvas.getContext('2d')
@@ -107,6 +131,10 @@ const applyTapBpmButton = getButton('#apply-tap-bpm')
 const videoSourceInput = getInput('#video-source')
 const modeButton = getButton('#mode-button')
 const metronomeButton = getButton('#metronome-button')
+const retryVideoButton = getButton('#retry-video')
+const keyConfigMessage = getElement('#key-config-message')
+const libraryView = getElement('#library-view')
+const libraryList = getElement('#library-list')
 
 for (const [index, denominator] of GRID_DENOMINATORS.entries()) {
   const button = document.createElement('button')
@@ -118,6 +146,11 @@ for (const [index, denominator] of GRID_DENOMINATORS.entries()) {
 }
 
 getElement('#play-button').addEventListener('click', togglePlayback)
+getButton('#library-button').addEventListener('click', openLibrary)
+getButton('#close-library').addEventListener('click', closeLibrary)
+getButton('#new-chart').addEventListener('click', createNewChart)
+getButton('#library-import').addEventListener('click', () => chartFileInput.click())
+window.addEventListener('hashchange', applyHashRoute)
 modeButton.addEventListener('click', toggleAppMode)
 metronomeButton.addEventListener('click', toggleMetronome)
 getButton('#resume-play').addEventListener('click', resumePlay)
@@ -125,6 +158,8 @@ getButton('#exit-play').addEventListener('click', exitPlayMode)
 getButton('#retry-play').addEventListener('click', retryPlay)
 getButton('#result-exit-play').addEventListener('click', exitPlayMode)
 getElement('#video-form').addEventListener('submit', loadYouTubeVideo)
+retryVideoButton.addEventListener('click', retryYouTubeVideo)
+getButton('#reset-keys').addEventListener('click', resetKeyConfig)
 undoButton.addEventListener('click', undo)
 redoButton.addEventListener('click', redo)
 getElement('#apply-range').addEventListener('click', applyRange)
@@ -141,12 +176,17 @@ for (const button of document.querySelectorAll('[data-lane]')) {
 }
 
 syncChartInputs()
+renderKeyConfig()
+persistLibrary()
+applyHashRoute()
 if (chart.youtubeVideoId !== '') void cueYouTubeVideo(chart.youtubeVideoId)
 
 getInput('#global-bpm').addEventListener('change', updateGlobalTiming)
 getInput('#global-anchor').addEventListener('change', updateGlobalTiming)
 window.addEventListener('keydown', handleKeyboard)
 window.addEventListener('resize', render)
+window.addEventListener('blur', handleWindowBlur)
+document.addEventListener('visibilitychange', handleVisibilityChange)
 
 setGrid(editorState.gridDenominator)
 requestAnimationFrame(frame)
@@ -303,6 +343,10 @@ function snapFillCoordinate(coordinate, drawing) {
 /** @param {KeyboardEvent} event */
 function handleKeyboard(event) {
   if (!SUPPORTED_VIEWPORT.matches) return
+  if (capturedBinding !== null) {
+    captureKeyBinding(event)
+    return
+  }
   const target = /** @type {HTMLElement | null} */ (event.target)
   if (target?.matches('input, textarea, select')) return
 
@@ -328,17 +372,16 @@ function handleKeyboard(event) {
     } else if (event.code === 'ArrowDown') {
       event.preventDefault()
       hiSpeed = Math.max(0.5, hiSpeed - 0.25)
-    } else if (LEFT_CODES.has(event.code)) {
-      handlePlayInput(0)
-    } else if (RIGHT_CODES.has(event.code)) {
-      handlePlayInput(1)
+    } else {
+      const lane = getLaneForCode(keyConfig, event.code)
+      if (lane !== null) handlePlayInput(lane)
     }
     return
   }
   if (editorState.isPlaying) return
 
-  if (LEFT_CODES.has(event.code)) insertNote(0)
-  else if (RIGHT_CODES.has(event.code)) insertNote(1)
+  const lane = getLaneForCode(keyConfig, event.code)
+  if (lane !== null) insertNote(lane)
   else if (event.code === 'ArrowUp') updateState(moveByGrid(chart, editorState, 1))
   else if (event.code === 'ArrowDown') updateState(moveByGrid(chart, editorState, -1))
   else if (event.code === 'Enter') updateState(selectNextNote(chart, editorState))
@@ -358,6 +401,78 @@ function handleKeyboard(event) {
     const denominator = GRID_DENOMINATORS[index]
     if (denominator !== undefined) setGrid(denominator)
   }
+}
+
+function renderKeyConfig() {
+  renderKeySlots('left', '#left-key-slots')
+  renderKeySlots('right', '#right-key-slots')
+  const leftLabel = keyConfig.left.map(formatKeyCode).join(' ')
+  const rightLabel = keyConfig.right.map(formatKeyCode).join(' ')
+  getElement('#left-key-hint').textContent = leftLabel
+  getElement('#right-key-hint').textContent = rightLabel
+  getElement('#left-lane-label').textContent = `LEFT · ${leftLabel}`
+  getElement('#right-lane-label').textContent = `${rightLabel} · RIGHT`
+}
+
+/** @param {'left' | 'right'} lane @param {string} selector */
+function renderKeySlots(lane, selector) {
+  const container = getElement(selector)
+  container.replaceChildren(...keyConfig[lane].map((code, index) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = capturedBinding?.lane === lane && capturedBinding.index === index
+      ? 'PRESS'
+      : formatKeyCode(code)
+    button.title = `${lane.toUpperCase()} ${index + 1}: ${code}`
+    button.classList.toggle(
+      'capturing',
+      capturedBinding?.lane === lane && capturedBinding.index === index,
+    )
+    button.addEventListener('click', () => {
+      capturedBinding = { lane, index }
+      keyConfigMessage.textContent = 'PRESS A PHYSICAL KEY / ESC TO CANCEL'
+      keyConfigMessage.classList.remove('error')
+      renderKeyConfig()
+    })
+    return button
+  }))
+}
+
+/** @param {KeyboardEvent} event */
+function captureKeyBinding(event) {
+  const binding = capturedBinding
+  if (binding === null) return
+  event.preventDefault()
+  if (event.code === 'Escape') {
+    capturedBinding = null
+    keyConfigMessage.textContent = 'CAPTURE CANCELLED'
+    renderKeyConfig()
+    return
+  }
+
+  const result = setKeyBinding(
+    keyConfig,
+    binding.lane,
+    binding.index,
+    event.code,
+  )
+  capturedBinding = null
+  keyConfigMessage.textContent = result.error ?? `${formatKeyCode(event.code)} ASSIGNED`
+  keyConfigMessage.classList.toggle('error', result.error !== null)
+  if (result.error === null) {
+    keyConfig = result.config
+    localStorage.setItem(KEY_CONFIG_STORAGE_KEY, JSON.stringify(keyConfig))
+  }
+  renderKeyConfig()
+}
+
+function resetKeyConfig() {
+  capturedBinding = null
+  keyConfig = createDefaultKeyConfig()
+  localStorage.setItem(KEY_CONFIG_STORAGE_KEY, JSON.stringify(keyConfig))
+  keyConfigMessage.textContent = 'DEFAULT KEYS RESTORED'
+  keyConfigMessage.classList.remove('error')
+  renderKeyConfig()
 }
 
 function toggleAppMode() {
@@ -383,6 +498,7 @@ function toggleAppMode() {
     youtubePlayer.seekToMs(0)
     resetYouTubeClock(false)
   }
+  setHashRoute('play', chart.id)
   canvas.focus()
 }
 
@@ -398,6 +514,7 @@ function exitPlayMode() {
   modeButton.classList.remove('play-active')
   getElement('.mode-label').textContent = 'CHART EDITOR / v0.1'
   getElement('#arrow-help').innerHTML = '<kbd>↑ ↓</kbd> STEP GRID'
+  setHashRoute('editor', chart.id)
 }
 
 function openPauseMenu() {
@@ -537,7 +654,7 @@ async function toggleYouTubePlayback() {
       player.play()
     }
   } catch {
-    setVideoStatus('API ERROR', 'PLAYER UNAVAILABLE', true)
+    setVideoStatus('API ERROR', 'PLAYER UNAVAILABLE', true, true)
   }
 }
 
@@ -572,9 +689,13 @@ async function cueYouTubeVideo(videoId) {
     setVideoStatus('VIDEO READY', videoId, false)
   } catch {
     if (request === videoLoadRequest) {
-      setVideoStatus('API ERROR', 'CHECK CONNECTION AND RETRY', true)
+      setVideoStatus('API ERROR', 'CHECK CONNECTION AND RETRY', true, true)
     }
   }
+}
+
+function retryYouTubeVideo() {
+  if (chart.youtubeVideoId !== '') void cueYouTubeVideo(chart.youtubeVideoId)
 }
 
 /** @returns {Promise<import('./youtube/player.js').YouTubePlayer>} */
@@ -584,7 +705,7 @@ function ensureYouTubePlayer() {
   youtubePlayerPromise = createYouTubePlayer('youtube-player', {
     onStateChange: handleYouTubeState,
     onPlaybackRateChange: () => resetYouTubeClock(editorState.isPlaying),
-    onError: (code) => setVideoStatus('VIDEO ERROR', `YOUTUBE ERROR ${code} / LOAD ANOTHER VIDEO`, true),
+    onError: handleYouTubeError,
   }).then((player) => {
     youtubePlayer = player
     return player
@@ -620,18 +741,53 @@ function handleYouTubeState(state) {
   }
 }
 
+/** @param {number} code */
+function handleYouTubeError(code) {
+  editorState.isPlaying = false
+  resetYouTubeClock(false)
+  setVideoStatus(
+    'VIDEO ERROR',
+    `YOUTUBE ERROR ${code} / RETRY OR LOAD ANOTHER VIDEO`,
+    true,
+    true,
+  )
+}
+
+function handleWindowBlur() {
+  if (appMode === 'play') pauseForInterruption()
+}
+
+function handleVisibilityChange() {
+  if (document.hidden) pauseForInterruption()
+}
+
+function pauseForInterruption() {
+  if (!editorState.isPlaying) return
+  if (appMode === 'play') {
+    openPauseMenu()
+  } else {
+    pausePlayback()
+  }
+}
+
 /** @param {boolean} isPlaying @param {number} [now] */
 function resetYouTubeClock(isPlaying, now = performance.now()) {
   const mediaTimeMs = youtubePlayer?.getCurrentTimeMs() ?? editorState.positionMs
   youtubeClock = createMediaClock(mediaTimeMs, now, isPlaying)
 }
 
-/** @param {string} state @param {string} message @param {boolean} isError */
-function setVideoStatus(state, message, isError) {
+/**
+ * @param {string} state
+ * @param {string} message
+ * @param {boolean} isError
+ * @param {boolean} [isRetryable]
+ */
+function setVideoStatus(state, message, isError, isRetryable = false) {
   getElement('#video-state').textContent = state
   const output = getElement('#video-message')
   output.textContent = message
   output.classList.toggle('error', isError)
+  retryVideoButton.hidden = !isRetryable || chart.youtubeVideoId === ''
 }
 
 function updateGlobalTiming() {
@@ -727,6 +883,12 @@ async function importChart() {
     return
   }
 
+  const existing = chartLibrary.charts.find(({ chart }) => chart.id === result.chart.id)
+  if (existing !== undefined && !window.confirm(`Replace "${existing.chart.title}"?`)) {
+    setChartDataMessage('IMPORT CANCELLED', false)
+    return
+  }
+
   recordHistory()
   chart = result.chart
   editorState = {
@@ -739,6 +901,7 @@ async function importChart() {
   saveChart()
   if (chart.youtubeVideoId !== '') void cueYouTubeVideo(chart.youtubeVideoId)
   setChartDataMessage(`IMPORTED / ${chart.notes.length} NOTES`, false)
+  closeLibrary()
 }
 
 function syncChartInputs() {
@@ -832,19 +995,13 @@ function updateState(state) {
 }
 
 function saveChart() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(chart))
+  chartLibrary = saveChartToLibrary(chartLibrary, chart, Date.now())
+  persistLibrary()
   const output = getElement('#save-state')
   output.textContent = 'LOCAL / SAVED'
 }
 
-function loadChart() {
-  const stored = localStorage.getItem(STORAGE_KEY)
-  if (stored !== null) {
-    const result = parseChartJson(stored)
-    if (result.ok) return result.chart
-    localStorage.removeItem(STORAGE_KEY)
-  }
-
+function createDefaultChart() {
   return /** @type {import('./chart/schema.js').Chart} */ ({
     version: 1,
     id: crypto.randomUUID(),
@@ -858,6 +1015,182 @@ function loadChart() {
     ],
     notes: [],
   })
+}
+
+function createSampleChart() {
+  const sample = createDefaultChart()
+  sample.title = 'Overbeats sample'
+  sample.timingRanges = []
+  sample.notes = [
+    { timeMs: 1_000, lane: 0 },
+    { timeMs: 1_333, lane: 1 },
+    { timeMs: 1_667, lane: 0 },
+    { timeMs: 2_000, lane: 1 },
+    { timeMs: 2_167, lane: 0 },
+    { timeMs: 2_333, lane: 1 },
+    { timeMs: 2_500, lane: 0 },
+    { timeMs: 2_667, lane: 1 },
+  ]
+  return sample
+}
+
+function persistLibrary() {
+  localStorage.setItem(LIBRARY_STORAGE_KEY, JSON.stringify(chartLibrary))
+  localStorage.removeItem(STORAGE_KEY)
+}
+
+function openLibrary() {
+  if (editorState.isPlaying) pausePlayback()
+  renderLibrary()
+  libraryView.hidden = false
+  if (location.hash !== '#library') location.hash = 'library'
+}
+
+function closeLibrary() {
+  libraryView.hidden = true
+  setHashRoute(appMode, chart.id)
+  canvas.focus()
+}
+
+function renderLibrary() {
+  const entries = [...chartLibrary.charts].sort(
+    (left, right) => right.updatedAt - left.updatedAt,
+  )
+  libraryList.replaceChildren(...entries.map((entry) => {
+    const card = document.createElement('article')
+    card.className = 'chart-card'
+    card.classList.toggle('active', entry.chart.id === chart.id)
+    const heading = document.createElement('h3')
+    heading.textContent = entry.chart.title
+    const source = document.createElement('span')
+    source.textContent = entry.chart.youtubeVideoId || 'NO VIDEO'
+    const updated = document.createElement('time')
+    updated.dateTime = new Date(entry.updatedAt).toISOString()
+    updated.textContent = new Date(entry.updatedAt).toLocaleString()
+    const meta = document.createElement('div')
+    meta.className = 'chart-meta'
+    meta.append(source, updated)
+    const actions = document.createElement('div')
+    actions.className = 'chart-actions'
+    actions.append(
+      createChartAction('EDIT', 'primary', () => activateLibraryChart(entry.chart.id, false)),
+      createChartAction('PLAY', '', () => activateLibraryChart(entry.chart.id, true)),
+      createChartAction('DUPLICATE', '', () => duplicateLibraryChart(entry.chart.id)),
+      createChartAction('EXPORT', '', () => exportLibraryChart(entry.chart)),
+      createChartAction('DELETE', 'danger', () => deleteLibraryChart(entry.chart.id)),
+    )
+    card.append(heading, meta, actions)
+    return card
+  }))
+}
+
+/** @param {string} label @param {string} className @param {() => void} action */
+function createChartAction(label, className, action) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = label
+  button.className = className
+  button.addEventListener('click', action)
+  return button
+}
+
+function createNewChart() {
+  chart = createDefaultChart()
+  chartLibrary = saveChartToLibrary(chartLibrary, chart, Date.now())
+  resetEditorForChart()
+  saveChart()
+  closeLibrary()
+}
+
+/** @param {string} chartId @param {boolean} startPlay */
+function activateLibraryChart(chartId, startPlay) {
+  chartLibrary = selectChart(chartLibrary, chartId)
+  chart = getActiveChart(chartLibrary)
+  resetEditorForChart()
+  persistLibrary()
+  closeLibrary()
+  if (startPlay) toggleAppMode()
+}
+
+/** @param {string} chartId */
+function duplicateLibraryChart(chartId) {
+  chartLibrary = duplicateChart(chartLibrary, chartId, crypto.randomUUID(), Date.now())
+  chart = getActiveChart(chartLibrary)
+  resetEditorForChart()
+  persistLibrary()
+  renderLibrary()
+}
+
+/** @param {string} chartId */
+function deleteLibraryChart(chartId) {
+  const target = chartLibrary.charts.find(({ chart }) => chart.id === chartId)
+  if (target === undefined || chartLibrary.charts.length <= 1) return
+  if (!window.confirm(`Delete "${target.chart.title}"?`)) return
+  chartLibrary = deleteChart(chartLibrary, chartId)
+  chart = getActiveChart(chartLibrary)
+  resetEditorForChart()
+  persistLibrary()
+  renderLibrary()
+}
+
+/** @param {import('./chart/schema.js').Chart} target */
+function exportLibraryChart(target) {
+  const currentChart = chart
+  chart = target
+  exportChart()
+  chart = currentChart
+}
+
+function resetEditorForChart() {
+  history = createHistory()
+  editorState = {
+    ...editorState,
+    positionMs: 0,
+    selectedNote: null,
+    isPlaying: false,
+  }
+  syncChartInputs()
+  if (chart.youtubeVideoId !== '') void cueYouTubeVideo(chart.youtubeVideoId)
+  else if (youtubePlayer !== null) {
+    youtubePlayer.pause()
+    resetYouTubeClock(false)
+    setVideoStatus('NO VIDEO', 'READY FOR SOURCE', false)
+  }
+}
+
+function applyHashRoute() {
+  if (location.hash === '#library') {
+    openLibrary()
+    return
+  }
+
+  const match = /^#(editor|play)\/(.+)$/.exec(location.hash)
+  if (match === null) {
+    setHashRoute(appMode, chart.id)
+    return
+  }
+  const chartId = decodeURIComponent(match[2])
+  const selected = chartLibrary.charts.find(({ chart }) => chart.id === chartId)
+  if (selected === undefined) {
+    setHashRoute(appMode, chart.id)
+    return
+  }
+  libraryView.hidden = true
+  if (chart.id !== chartId) {
+    chartLibrary = selectChart(chartLibrary, chartId)
+    chart = getActiveChart(chartLibrary)
+    resetEditorForChart()
+    persistLibrary()
+  }
+  const requestedMode = match[1]
+  if (requestedMode === 'play' && appMode !== 'play') toggleAppMode()
+  else if (requestedMode === 'editor' && appMode === 'play') exitPlayMode()
+}
+
+/** @param {string} route @param {string} chartId */
+function setHashRoute(route, chartId) {
+  const hash = `#${route}/${encodeURIComponent(chartId)}`
+  if (location.hash !== hash) location.hash = hash
 }
 
 /** @param {number} timeMs */

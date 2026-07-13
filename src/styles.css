@@ -122,6 +122,106 @@ button {
 	color: var(--coral);
 }
 
+.library-view {
+	position: fixed;
+	inset: 66px 0 42px;
+	z-index: 10;
+	overflow: auto;
+	padding: 28px 32px;
+	background: #171815;
+}
+
+.library-view[hidden] {
+	display: none;
+}
+
+.library-view>header {
+	display: flex;
+	align-items: end;
+	justify-content: space-between;
+	padding-bottom: 20px;
+	border-bottom: 1px solid var(--line);
+}
+
+.library-view h2 {
+	margin: 3px 0 0;
+	font-family: Futura, "Avenir Next", sans-serif;
+	font-size: 28px;
+}
+
+.library-commands {
+	display: flex;
+	gap: 8px;
+}
+
+.library-commands button,
+.chart-actions button {
+	height: 34px;
+	padding: 0 12px;
+	border: 1px solid var(--line);
+	background: transparent;
+	cursor: pointer;
+	font-size: 9px;
+	font-weight: 800;
+}
+
+.library-commands button:first-child {
+	border-color: var(--acid);
+	color: var(--acid);
+}
+
+.library-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+	gap: 10px;
+	padding-top: 18px;
+}
+
+.chart-card {
+	min-width: 0;
+	padding: 18px;
+	border: 1px solid var(--line);
+	background: var(--surface);
+}
+
+.chart-card.active {
+	border-color: var(--cyan);
+}
+
+.chart-card h3 {
+	margin: 4px 0 8px;
+	overflow: hidden;
+	font-family: Futura, "Avenir Next", sans-serif;
+	font-size: 18px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.chart-meta {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	color: var(--muted);
+	font-family: "SFMono-Regular", Consolas, monospace;
+	font-size: 9px;
+}
+
+.chart-actions {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 5px;
+	margin-top: 16px;
+}
+
+.chart-actions button.primary {
+	border-color: var(--acid);
+	color: var(--acid);
+}
+
+.chart-actions button.danger {
+	color: var(--coral);
+}
+
 .history-button {
 	width: 30px;
 	height: 30px;
@@ -216,6 +316,29 @@ button {
 
 .video-form .command-button:hover {
 	background: var(--cyan);
+}
+
+.retry-video {
+	width: 100%;
+	height: 34px;
+	margin-top: 8px;
+	border: 1px solid var(--coral);
+	background: transparent;
+	color: var(--coral);
+	cursor: pointer;
+	font-size: 10px;
+	font-weight: 800;
+}
+
+.retry-video:hover,
+.retry-video:focus-visible {
+	background: var(--coral);
+	color: #171815;
+	outline: 0;
+}
+
+.retry-video[hidden] {
+	display: none;
 }
 
 .highway-section {
@@ -650,6 +773,55 @@ input:focus {
 
 .tap-actions .command-button {
 	margin-top: 14px;
+}
+
+.text-button {
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--cyan);
+	cursor: pointer;
+	font-size: 9px;
+	font-weight: 800;
+}
+
+.key-config-row {
+	display: grid;
+	grid-template-columns: 42px 1fr;
+	align-items: center;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+.key-config-row>span {
+	color: var(--muted);
+	font-size: 9px;
+	font-weight: 800;
+}
+
+.key-slots {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 4px;
+}
+
+.key-slots button {
+	min-width: 0;
+	height: 32px;
+	padding: 0 3px;
+	overflow: hidden;
+	border: 1px solid var(--line);
+	background: #171815;
+	color: var(--acid);
+	cursor: pointer;
+	font-family: "SFMono-Regular", Consolas, monospace;
+	font-size: 9px;
+	text-overflow: ellipsis;
+}
+
+.key-slots button.capturing {
+	border-color: var(--coral);
+	color: var(--coral);
 }
 
 .command-button:disabled {
