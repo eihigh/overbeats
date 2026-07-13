@@ -306,7 +306,7 @@ editor.laneRight: KeyJ, KeyK, KeyL, Semicolon
 受け入れ条件:
 
 - [x] 各 npm script が成功する。
-- [ ] `dist/` を静的サーバーで開き、初期画面が表示される。
+- [x] `dist/` を静的サーバーで開き、初期画面が表示される。
 - [x] JSDoc の不正な型代入で typecheck が失敗することを一度確認できる。
 
 ### Phase 1: Chart core
@@ -317,7 +317,7 @@ editor.laneRight: KeyJ, KeyK, KeyL, Semicolon
 - [x] millisecond 正規化と effective timing の解決
 - [x] global/range の grid 候補生成、最近傍 grid、前後 grid の計算
 - [x] localStorage への自動保存と復元
-- [ ] JSON import/export
+- [x] JSON import/export
 
 受け入れ条件:
 
@@ -334,7 +334,7 @@ editor.laneRight: KeyJ, KeyK, KeyL, Semicolon
 - [x] `editor/commands` の純粋関数
 - [x] キーボード dispatcher
 - [x] Canvas 譜面表示と現在位置、選択表示
-- [ ] undo/redo を command 実行前後の state snapshot で実装する。履歴上限は 100
+- [x] undo/redo を command 実行前後の state snapshot で実装する。履歴上限は 100
 
 受け入れ条件:
 
@@ -342,43 +342,45 @@ editor.laneRight: KeyJ, KeyK, KeyL, Semicolon
 - [x] 既存位置への連続入力で、同一 lane のノーツが有効 BPM の grid 間隔で未来へ並ぶ。
 - [x] 連続入力が range 境界を越えると、次のノートから切り替わった BPM の grid に従う。
 - [x] 再生中に編集コマンドを押しても state が変化しない。
-- [ ] undo/redo で追加、削除、global timing、timing range の変更を戻せる。
+- [x] undo/redo で追加、削除、global timing、timing range の変更を戻せる。
 
 ### Phase 3: YouTube とテンポ調整
 
 実装内容:
 
-- [ ] YouTube adapter と API loading/error state
-- [ ] editor の play/pause/seek 同期
-- [ ] Tap tempo UI
+- [x] YouTube adapter と API loading/error state
+- [x] editor の play/pause/seek 同期
+- [x] Tap tempo UI
+- [x] 動画再生中に anchor を合わせるメトロノーム
 - [x] global timing、timing range の編集 UI
-- [ ] YouTube URL から video ID を抽出する helper
+- [x] YouTube URL から video ID を抽出する helper
 
 受け入れ条件:
 
-- [ ] 通常 URL、短縮 URL、video ID のいずれでも動画を読み込める。
-- [ ] 動画の一時停止位置と editor の position 表示が一致する。
-- [ ] 120 BPM 相当の Tab 入力から妥当な候補値が得られる。
-- [ ] BPM 候補を global と選択中 range のどちらにも適用できる。
+- [x] 通常 URL、短縮 URL、video ID のいずれでも動画を読み込める。
+- [x] 動画の一時停止位置と editor の position 表示が一致する。
+- [x] 120 BPM 相当の Tab 入力から妥当な候補値が得られる。
+- [x] BPM 候補を global と選択中 range のどちらにも適用できる。
+- [x] メトロノームが effective timing の BPM、anchor、range 切替へ追従する。
 - [ ] 無効、埋め込み禁止、削除済み動画で復帰可能なエラー UI を表示する。
 
 ### Phase 4: Play core
 
 実装内容:
 
-- [ ] Canvas lane renderer と beat pulse
-- [ ] YouTube 時刻補間
-- [ ] judge、score、combo
-- [ ] hi-speed と pause menu
-- [ ] result view
+- [x] Canvas lane renderer と beat pulse
+- [x] YouTube 時刻補間
+- [x] judge、score、combo
+- [x] hi-speed と pause menu
+- [x] result view
 
 受け入れ条件:
 
-- [ ] 判定境界の直前、境界上、直後を unit test で区別できる。
-- [ ] 同 lane の高密度ノーツでも各入力が別ノートに 1 回だけ割り当たる。
-- [ ] hi-speed 変更で判定結果が変化しない。
+- [x] 判定境界の直前、境界上、直後を unit test で区別できる。
+- [x] 同 lane の高密度ノーツでも各入力が別ノートに 1 回だけ割り当たる。
+- [x] hi-speed 変更で判定結果が変化しない。
 - [ ] seek/buffering 後にノーツ表示と動画時刻が再同期する。
-- [ ] 1 曲完走後に判定合計が総ノーツ数と一致する。
+- [x] 1 曲完走後に判定合計が総ノーツ数と一致する。
 
 ### Phase 5: Key config と Library
 
@@ -394,7 +396,7 @@ editor.laneRight: KeyJ, KeyK, KeyL, Semicolon
 - [x] ブラウザ再起動後も譜面が残る。
 - [ ] ブラウザ再起動後もキー設定が残る。
 - [ ] 特殊配列を想定し、表示文字が変わっても設定した `code` による action が発火する。
-- [ ] 不正 JSON の import で既存データが失われない。
+- [x] 不正 JSON の import で既存データが失われない。
 - [ ] 削除は確認後のみ実行される。
 
 ### Phase 6: 仕上げと公開
@@ -427,9 +429,9 @@ editor.laneRight: KeyJ, KeyK, KeyL, Semicolon
 - [x] editor command の追加、衝突時繰り上げ、選択、削除、移動
 - [x] chart validator
 - [ ] chart migration entry point
-- [ ] 判定窓の境界、候補選択、MISS 掃き出し
-- [ ] score と combo
-- [ ] tap tempo の中央値、reset 条件
+- [x] 判定窓の境界、候補選択、MISS 掃き出し
+- [x] score と combo
+- [x] tap tempo の中央値、reset 条件
 - [ ] key binding の重複検証
 
 手動確認が必要な領域:

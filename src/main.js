@@ -9,12 +9,44 @@ import {
   selectNextNote,
   selectPreviousNote,
 } from './editor/commands.js'
+import {
+  commitHistory,
+  createHistory,
+  redoHistory,
+  undoHistory,
+} from './editor/history.js'
+import { addTempoTap, calculateTapBpm } from './editor/tap-tempo.js'
+import { getMetronomeBeatTimes } from './editor/metronome.js'
+import { parseChartJson, serializeChart } from './chart/codec.js'
 import { validateChart } from './chart/schema.js'
+import {
+  createJudgeState,
+  judgeInput,
+  sweepMisses,
+} from './game/judge.js'
+import { parseYouTubeVideoId } from './youtube/video-id.js'
+import {
+  createMediaClock,
+  readMediaClock,
+  reconcileMediaClock,
+  shouldPollMediaClock,
+} from './youtube/clock.js'
+import {
+  YOUTUBE_PLAYER_STATE,
+  createYouTubePlayer,
+} from './youtube/player.js'
 
 const STORAGE_KEY = 'overbeats.chart.v1'
 const SUPPORTED_VIEWPORT = window.matchMedia('(min-width: 1024px)')
 const LEFT_CODES = new Set(['KeyA', 'KeyS', 'KeyD', 'KeyF'])
 const RIGHT_CODES = new Set(['KeyJ', 'KeyK', 'KeyL', 'Semicolon'])
+
+/**
+ * @typedef {{
+ *   chart: import('./chart/schema.js').Chart,
+ *   state: import('./editor/commands.js').EditorState,
+ * }} EditorSnapshot
+ */
 
 /** @type {import('./chart/schema.js').Chart} */
 let chart = loadChart()
@@ -25,8 +57,33 @@ let editorState = {
   gridDenominator: 16,
   isPlaying: false,
 }
+/** @type {{ past: EditorSnapshot[], future: EditorSnapshot[] }} */
+let history = createHistory()
+/** @type {'editor' | 'play'} */
+let appMode = 'editor'
+/** @type {import('./game/judge.js').JudgeState} */
+let judgeState = createJudgeState()
+/** @type {import('./game/judge.js').JudgeResult | null} */
+let latestJudgment = null
+let hiSpeed = 1
 let playbackOriginMs = 0
 let playbackStartedAt = 0
+/** @type {import('./youtube/player.js').YouTubePlayer | null} */
+let youtubePlayer = null
+/** @type {Promise<import('./youtube/player.js').YouTubePlayer> | null} */
+let youtubePlayerPromise = null
+/** @type {import('./youtube/clock.js').MediaClock | null} */
+let youtubeClock = null
+let videoLoadRequest = 0
+/** @type {number[]} */
+let tapTimes = []
+/** @type {number | null} */
+let tapBpm = null
+let metronomeEnabled = false
+/** @type {number | null} */
+let previousMetronomePositionMs = null
+/** @type {AudioContext | null} */
+let metronomeAudioContext = null
 
 const canvas = /** @type {HTMLCanvasElement} */ (getElement('#highway'))
 const optionalContext = canvas.getContext('2d')
@@ -40,7 +97,16 @@ const activeBpm = getElement('#active-bpm')
 const gridOutput = getElement('#grid-output')
 const selectionOutput = getElement('#selection-output')
 const rangeError = getElement('#range-error')
+const chartDataMessage = getElement('#chart-data-message')
 const gridControl = getElement('#grid-control')
+const chartFileInput = getInput('#chart-file')
+const undoButton = getButton('#undo-button')
+const redoButton = getButton('#redo-button')
+const tapPad = getButton('#tap-pad')
+const applyTapBpmButton = getButton('#apply-tap-bpm')
+const videoSourceInput = getInput('#video-source')
+const modeButton = getButton('#mode-button')
+const metronomeButton = getButton('#metronome-button')
 
 for (const [index, denominator] of GRID_DENOMINATORS.entries()) {
   const button = document.createElement('button')
@@ -52,7 +118,21 @@ for (const [index, denominator] of GRID_DENOMINATORS.entries()) {
 }
 
 getElement('#play-button').addEventListener('click', togglePlayback)
+modeButton.addEventListener('click', toggleAppMode)
+metronomeButton.addEventListener('click', toggleMetronome)
+getButton('#resume-play').addEventListener('click', resumePlay)
+getButton('#exit-play').addEventListener('click', exitPlayMode)
+getButton('#retry-play').addEventListener('click', retryPlay)
+getButton('#result-exit-play').addEventListener('click', exitPlayMode)
+getElement('#video-form').addEventListener('submit', loadYouTubeVideo)
+undoButton.addEventListener('click', undo)
+redoButton.addEventListener('click', redo)
 getElement('#apply-range').addEventListener('click', applyRange)
+tapPad.addEventListener('keydown', handleTapTempo)
+applyTapBpmButton.addEventListener('click', applyTapTempo)
+getElement('#export-chart').addEventListener('click', exportChart)
+getElement('#import-chart').addEventListener('click', () => chartFileInput.click())
+chartFileInput.addEventListener('change', importChart)
 for (const button of document.querySelectorAll('[data-lane]')) {
   button.addEventListener('click', () => {
     const lane = Number(/** @type {HTMLElement} */ (button).dataset.lane)
@@ -60,10 +140,8 @@ for (const button of document.querySelectorAll('[data-lane]')) {
   })
 }
 
-getInput('#global-bpm').value = String(chart.globalTiming.bpm)
-getInput('#global-anchor').value = String(chart.globalTiming.anchorMs)
-const range = chart.timingRanges[0]
-if (range !== undefined) setRangeInputs(range)
+syncChartInputs()
+if (chart.youtubeVideoId !== '') void cueYouTubeVideo(chart.youtubeVideoId)
 
 getInput('#global-bpm').addEventListener('change', updateGlobalTiming)
 getInput('#global-anchor').addEventListener('change', updateGlobalTiming)
@@ -76,11 +154,28 @@ requestAnimationFrame(frame)
 /** @param {number} now */
 function frame(now) {
   if (editorState.isPlaying) {
-    editorState.positionMs = Math.max(
-      0,
-      Math.round(playbackOriginMs + now - playbackStartedAt),
-    )
+    if (youtubePlayer === null || chart.youtubeVideoId === '') {
+      editorState.positionMs = Math.max(0, Math.round(playbackOriginMs + now - playbackStartedAt))
+    } else {
+      if (youtubeClock === null) resetYouTubeClock(true, now)
+      if (youtubeClock !== null && shouldPollMediaClock(youtubeClock, now)) {
+        youtubeClock = reconcileMediaClock(youtubeClock, youtubePlayer.getCurrentTimeMs(), now)
+      }
+      if (youtubeClock !== null) {
+        editorState.positionMs = Math.max(0, Math.round(readMediaClock(youtubeClock, now)))
+      }
+    }
   }
+  if (appMode === 'play') {
+    judgeState = sweepMisses(chart.notes, judgeState, editorState.positionMs)
+    if (
+      editorState.isPlaying &&
+      chart.notes.length > 0 &&
+      judgeState.results.length === chart.notes.length &&
+      getElement('#result-view').hidden
+    ) showResult()
+  }
+  updateMetronome()
   render()
   requestAnimationFrame(frame)
 }
@@ -111,6 +206,9 @@ function render() {
   selectionOutput.textContent = editorState.selectedNote === null
     ? 'NO NOTE SELECTED'
     : `${editorState.selectedNote.lane === 0 ? 'LEFT' : 'RIGHT'} / ${formatTime(editorState.selectedNote.timeMs)}`
+  undoButton.disabled = editorState.isPlaying || history.past.length === 0
+  redoButton.disabled = editorState.isPlaying || history.future.length === 0
+  if (appMode === 'play') renderPlayHud()
 }
 
 /** @param {CanvasRenderingContext2D} drawing @param {number} width @param {number} height */
@@ -129,7 +227,15 @@ function drawHighway(drawing, width, height) {
   drawing.stroke()
 
   const judgmentY = height * 0.82
-  const windowMs = 4_000
+  const windowMs = appMode === 'play' ? 4_000 / hiSpeed : 4_000
+  if (appMode === 'play') {
+    const timing = getEffectiveTiming(editorState.positionMs, chart.globalTiming, chart.timingRanges)
+    const beatMs = 60_000 / timing.bpm
+    const phase = ((editorState.positionMs - timing.anchorMs) % beatMs + beatMs) % beatMs
+    const pulse = Math.max(0, 1 - Math.min(phase, beatMs - phase) / (beatMs / 2))
+    drawing.fillStyle = `rgba(216, 255, 62, ${0.025 + pulse * 0.055})`
+    drawing.fillRect(0, 0, width, height)
+  }
   let gridMs = getPreviousGridTime(
     editorState.positionMs + windowMs,
     4,
@@ -161,6 +267,9 @@ function drawHighway(drawing, width, height) {
   }
 
   for (const note of chart.notes) {
+    if (appMode === 'play' && judgeState.results.some((result) =>
+      result.timeMs === note.timeMs && result.lane === note.lane,
+    )) continue
     const deltaMs = note.timeMs - editorState.positionMs
     if (deltaMs < -800 || deltaMs > windowMs) continue
     const y = judgmentY - (deltaMs / windowMs) * judgmentY
@@ -197,9 +306,33 @@ function handleKeyboard(event) {
   const target = /** @type {HTMLElement | null} */ (event.target)
   if (target?.matches('input, textarea, select')) return
 
+  if (event.code === 'KeyZ' && (event.metaKey || event.ctrlKey)) {
+    event.preventDefault()
+    if (event.shiftKey) redo()
+    else undo()
+    return
+  }
+
   if (event.code === 'Space') {
     event.preventDefault()
     togglePlayback()
+    return
+  }
+  if (appMode === 'play') {
+    if (event.code === 'Escape') {
+      event.preventDefault()
+      openPauseMenu()
+    } else if (event.code === 'ArrowUp') {
+      event.preventDefault()
+      hiSpeed = Math.min(4, hiSpeed + 0.25)
+    } else if (event.code === 'ArrowDown') {
+      event.preventDefault()
+      hiSpeed = Math.max(0.5, hiSpeed - 0.25)
+    } else if (LEFT_CODES.has(event.code)) {
+      handlePlayInput(0)
+    } else if (RIGHT_CODES.has(event.code)) {
+      handlePlayInput(1)
+    }
     return
   }
   if (editorState.isPlaying) return
@@ -214,6 +347,7 @@ function handleKeyboard(event) {
     if (editorState.selectedNote === null) {
       updateState(selectPreviousNote(chart, editorState))
     } else {
+      recordHistory()
       const result = deleteSelectedNote(chart, editorState)
       chart = result.chart
       updateState(result.state)
@@ -226,9 +360,106 @@ function handleKeyboard(event) {
   }
 }
 
+function toggleAppMode() {
+  if (appMode === 'play') {
+    exitPlayMode()
+    return
+  }
+  appMode = 'play'
+  judgeState = createJudgeState()
+  latestJudgment = null
+  hiSpeed = 1
+  editorState = { ...editorState, positionMs: 0, selectedNote: null, isPlaying: false }
+  document.querySelector('#app')?.classList.add('play-mode')
+  getElement('#play-hud').hidden = false
+  getElement('#pause-menu').hidden = true
+  getElement('#result-view').hidden = true
+  modeButton.textContent = 'EXIT PLAY'
+  modeButton.classList.add('play-active')
+  getElement('.mode-label').textContent = 'PLAY / v0.1'
+  getElement('#arrow-help').innerHTML = '<kbd>↑ ↓</kbd> HI-SPEED'
+  if (youtubePlayer !== null && chart.youtubeVideoId !== '') {
+    youtubePlayer.pause()
+    youtubePlayer.seekToMs(0)
+    resetYouTubeClock(false)
+  }
+  canvas.focus()
+}
+
+function exitPlayMode() {
+  if (youtubePlayer !== null && chart.youtubeVideoId !== '') youtubePlayer.pause()
+  editorState.isPlaying = false
+  appMode = 'editor'
+  document.querySelector('#app')?.classList.remove('play-mode')
+  getElement('#play-hud').hidden = true
+  getElement('#pause-menu').hidden = true
+  getElement('#result-view').hidden = true
+  modeButton.textContent = 'PLAY CHART'
+  modeButton.classList.remove('play-active')
+  getElement('.mode-label').textContent = 'CHART EDITOR / v0.1'
+  getElement('#arrow-help').innerHTML = '<kbd>↑ ↓</kbd> STEP GRID'
+}
+
+function openPauseMenu() {
+  if (editorState.isPlaying) pausePlayback()
+  getElement('#pause-menu').hidden = false
+  getButton('#resume-play').focus()
+}
+
+function resumePlay() {
+  getElement('#pause-menu').hidden = true
+  if (!editorState.isPlaying) togglePlayback()
+  canvas.focus()
+}
+
+function showResult() {
+  pausePlayback()
+  getElement('#result-score').textContent = String(judgeState.score)
+  getElement('#result-perfect').textContent = String(judgeState.counts.PERFECT)
+  getElement('#result-great').textContent = String(judgeState.counts.GREAT)
+  getElement('#result-good').textContent = String(judgeState.counts.GOOD)
+  getElement('#result-miss').textContent = String(judgeState.counts.MISS)
+  getElement('#result-max-combo').textContent = String(judgeState.maxCombo)
+  getElement('#result-view').hidden = false
+  getButton('#retry-play').focus()
+}
+
+function pausePlayback() {
+  editorState.isPlaying = false
+  if (youtubePlayer !== null && chart.youtubeVideoId !== '') {
+    youtubePlayer.pause()
+    resetYouTubeClock(false)
+  }
+}
+
+function retryPlay() {
+  judgeState = createJudgeState()
+  latestJudgment = null
+  editorState.positionMs = 0
+  getElement('#result-view').hidden = true
+  togglePlayback()
+  canvas.focus()
+}
+
+/** @param {0 | 1} lane */
+function handlePlayInput(lane) {
+  if (!editorState.isPlaying) return
+  const judged = judgeInput(chart.notes, judgeState, lane, editorState.positionMs)
+  judgeState = judged.state
+  latestJudgment = judged.result
+}
+
+function renderPlayHud() {
+  getElement('#judgment-output').textContent = latestJudgment?.judgment ?? 'READY'
+  getElement('#combo-output').textContent = String(judgeState.combo)
+  getElement('#score-output').textContent = String(judgeState.score)
+  getElement('#speed-output').textContent = `${hiSpeed.toFixed(2)}x`
+}
+
 /** @param {0 | 1} lane */
 function insertNote(lane) {
   if (editorState.isPlaying) return
+  recordHistory()
   const result = addNote(chart, editorState, lane)
   chart = result.chart
   updateState(result.state)
@@ -236,6 +467,11 @@ function insertNote(lane) {
 }
 
 function togglePlayback() {
+  previousMetronomePositionMs = null
+  if (chart.youtubeVideoId !== '') {
+    void toggleYouTubePlayback()
+    return
+  }
   if (editorState.isPlaying) {
     editorState.isPlaying = false
   } else {
@@ -246,10 +482,164 @@ function togglePlayback() {
   }
 }
 
+async function toggleMetronome() {
+  metronomeEnabled = !metronomeEnabled
+  previousMetronomePositionMs = null
+  metronomeButton.setAttribute('aria-pressed', String(metronomeEnabled))
+  metronomeButton.innerHTML = metronomeEnabled
+    ? '<span aria-hidden="true">&#9834;</span> METRONOME ON'
+    : '<span aria-hidden="true">&#9834;</span> METRONOME OFF'
+
+  if (!metronomeEnabled) return
+  metronomeAudioContext ??= new AudioContext()
+  await metronomeAudioContext.resume()
+}
+
+function updateMetronome() {
+  const previousPositionMs = previousMetronomePositionMs
+  previousMetronomePositionMs = editorState.positionMs
+  if (!metronomeEnabled || !editorState.isPlaying || previousPositionMs === null) return
+
+  const elapsedMs = editorState.positionMs - previousPositionMs
+  if (elapsedMs <= 0 || elapsedMs > 250) return
+  const beats = getMetronomeBeatTimes(
+    previousPositionMs,
+    editorState.positionMs,
+    chart.globalTiming,
+    chart.timingRanges,
+  )
+  for (const _beat of beats) playMetronomeClick()
+}
+
+function playMetronomeClick() {
+  if (metronomeAudioContext === null) return
+  const startTime = metronomeAudioContext.currentTime
+  const oscillator = metronomeAudioContext.createOscillator()
+  const gain = metronomeAudioContext.createGain()
+  oscillator.type = 'square'
+  oscillator.frequency.value = 1_320
+  gain.gain.setValueAtTime(0.0001, startTime)
+  gain.gain.exponentialRampToValueAtTime(0.12, startTime + 0.002)
+  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.045)
+  oscillator.connect(gain).connect(metronomeAudioContext.destination)
+  oscillator.start(startTime)
+  oscillator.stop(startTime + 0.05)
+}
+
+async function toggleYouTubePlayback() {
+  try {
+    const player = await ensureYouTubePlayer()
+    if (editorState.isPlaying) {
+      player.pause()
+    } else {
+      player.seekToMs(editorState.positionMs)
+      editorState.selectedNote = null
+      player.play()
+    }
+  } catch {
+    setVideoStatus('API ERROR', 'PLAYER UNAVAILABLE', true)
+  }
+}
+
+/** @param {Event} event */
+async function loadYouTubeVideo(event) {
+  event.preventDefault()
+  const videoId = parseYouTubeVideoId(videoSourceInput.value)
+  if (videoId === null) {
+    setVideoStatus('INVALID', 'ENTER A VALID YOUTUBE URL OR VIDEO ID', true)
+    return
+  }
+
+  if (videoId !== chart.youtubeVideoId) {
+    recordHistory()
+    chart = { ...chart, youtubeVideoId: videoId }
+    saveChart()
+  }
+  await cueYouTubeVideo(videoId)
+}
+
+/** @param {string} videoId */
+async function cueYouTubeVideo(videoId) {
+  const request = ++videoLoadRequest
+  videoSourceInput.value = videoId
+  setVideoStatus('API LOADING', 'CONNECTING TO YOUTUBE', false)
+  try {
+    const player = await ensureYouTubePlayer()
+    if (request !== videoLoadRequest) return
+    player.cue(videoId)
+    player.seekToMs(editorState.positionMs)
+    resetYouTubeClock(false)
+    setVideoStatus('VIDEO READY', videoId, false)
+  } catch {
+    if (request === videoLoadRequest) {
+      setVideoStatus('API ERROR', 'CHECK CONNECTION AND RETRY', true)
+    }
+  }
+}
+
+/** @returns {Promise<import('./youtube/player.js').YouTubePlayer>} */
+function ensureYouTubePlayer() {
+  if (youtubePlayer !== null) return Promise.resolve(youtubePlayer)
+  if (youtubePlayerPromise !== null) return youtubePlayerPromise
+  youtubePlayerPromise = createYouTubePlayer('youtube-player', {
+    onStateChange: handleYouTubeState,
+    onPlaybackRateChange: () => resetYouTubeClock(editorState.isPlaying),
+    onError: (code) => setVideoStatus('VIDEO ERROR', `YOUTUBE ERROR ${code} / LOAD ANOTHER VIDEO`, true),
+  }).then((player) => {
+    youtubePlayer = player
+    return player
+  }).catch((error) => {
+    youtubePlayerPromise = null
+    throw error
+  })
+  return youtubePlayerPromise
+}
+
+/** @param {number} state */
+function handleYouTubeState(state) {
+  if (state === YOUTUBE_PLAYER_STATE.playing) {
+    editorState.isPlaying = true
+    editorState.selectedNote = null
+    resetYouTubeClock(true)
+    setVideoStatus('PLAYING', chart.youtubeVideoId, false)
+    return
+  }
+  if (state === YOUTUBE_PLAYER_STATE.buffering) {
+    editorState.isPlaying = false
+    resetYouTubeClock(false)
+    setVideoStatus('BUFFERING', chart.youtubeVideoId, false)
+    return
+  }
+  if (state === YOUTUBE_PLAYER_STATE.paused ||
+      state === YOUTUBE_PLAYER_STATE.ended ||
+      state === YOUTUBE_PLAYER_STATE.cued) {
+    editorState.isPlaying = false
+    if (youtubePlayer !== null) editorState.positionMs = youtubePlayer.getCurrentTimeMs()
+    resetYouTubeClock(false)
+    setVideoStatus(state === YOUTUBE_PLAYER_STATE.ended ? 'ENDED' : 'PAUSED', chart.youtubeVideoId, false)
+  }
+}
+
+/** @param {boolean} isPlaying @param {number} [now] */
+function resetYouTubeClock(isPlaying, now = performance.now()) {
+  const mediaTimeMs = youtubePlayer?.getCurrentTimeMs() ?? editorState.positionMs
+  youtubeClock = createMediaClock(mediaTimeMs, now, isPlaying)
+}
+
+/** @param {string} state @param {string} message @param {boolean} isError */
+function setVideoStatus(state, message, isError) {
+  getElement('#video-state').textContent = state
+  const output = getElement('#video-message')
+  output.textContent = message
+  output.classList.toggle('error', isError)
+}
+
 function updateGlobalTiming() {
   const bpm = Number(getInput('#global-bpm').value)
   const anchorMs = Number(getInput('#global-anchor').value)
   if (!Number.isFinite(bpm) || bpm <= 0 || !Number.isInteger(anchorMs)) return
+  if (bpm === chart.globalTiming.bpm && anchorMs === chart.globalTiming.anchorMs) return
+  recordHistory()
   chart = { ...chart, globalTiming: { bpm, anchorMs } }
   saveChart()
 }
@@ -267,9 +657,152 @@ function applyRange() {
     rangeError.textContent = validation.errors.find((error) => error.includes('timingRanges')) ?? 'INVALID RANGE VALUES'
     return
   }
+  recordHistory()
   rangeError.textContent = ''
   chart = candidate
   saveChart()
+}
+
+/** @param {KeyboardEvent} event */
+function handleTapTempo(event) {
+  if (event.code !== 'Tab' || event.repeat) return
+  event.preventDefault()
+  tapTimes = addTempoTap(tapTimes, performance.now())
+  tapBpm = calculateTapBpm(tapTimes)
+  getElement('#tap-bpm').textContent = tapBpm === null ? '-- BPM' : `${formatNumber(tapBpm)} BPM`
+  getElement('#tap-message').textContent = tapBpm === null
+    ? 'TAP AGAIN'
+    : `${tapTimes.length} TAPS / READY`
+  applyTapBpmButton.disabled = tapBpm === null
+}
+
+function applyTapTempo() {
+  if (tapBpm === null) return
+  const target = getSelect('#tap-target').value
+  if (target === 'range') {
+    const range = chart.timingRanges[0]
+    if (range === undefined) {
+      getElement('#tap-message').textContent = 'NO RANGE TO UPDATE'
+      return
+    }
+    recordHistory()
+    chart = {
+      ...chart,
+      timingRanges: [{ ...range, bpm: tapBpm }, ...chart.timingRanges.slice(1)],
+    }
+  } else {
+    recordHistory()
+    chart = { ...chart, globalTiming: { ...chart.globalTiming, bpm: tapBpm } }
+  }
+  syncChartInputs()
+  saveChart()
+  getElement('#tap-message').textContent = `APPLIED TO ${target.toUpperCase()}`
+}
+
+function exportChart() {
+  const blob = new Blob([serializeChart(chart)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  const baseName = chart.title
+    .trim()
+    .replace(/[^a-z0-9_-]+/gi, '-')
+    .replace(/^-+|-+$/g, '') || 'overbeats-chart'
+  link.href = url
+  link.download = `${baseName}.json`
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 0)
+  setChartDataMessage(`EXPORTED / ${chart.notes.length} NOTES`, false)
+}
+
+async function importChart() {
+  const file = chartFileInput.files?.[0]
+  if (file === undefined) return
+
+  const result = parseChartJson(await file.text())
+  chartFileInput.value = ''
+  if (!result.ok) {
+    setChartDataMessage(result.errors.slice(0, 2).join(' / '), true)
+    return
+  }
+
+  recordHistory()
+  chart = result.chart
+  editorState = {
+    ...editorState,
+    positionMs: 0,
+    selectedNote: null,
+    isPlaying: false,
+  }
+  syncChartInputs()
+  saveChart()
+  if (chart.youtubeVideoId !== '') void cueYouTubeVideo(chart.youtubeVideoId)
+  setChartDataMessage(`IMPORTED / ${chart.notes.length} NOTES`, false)
+}
+
+function syncChartInputs() {
+  getElement('#chart-title').textContent = chart.title
+  videoSourceInput.value = chart.youtubeVideoId
+  getInput('#global-bpm').value = String(chart.globalTiming.bpm)
+  getInput('#global-anchor').value = String(chart.globalTiming.anchorMs)
+  const range = chart.timingRanges[0]
+  if (range === undefined) {
+    getElement('#range-state').textContent = 'NONE'
+    setRangeInputs({
+      startMs: 0,
+      endMs: 1_000,
+      bpm: chart.globalTiming.bpm,
+      anchorMs: 0,
+    })
+  } else {
+    getElement('#range-state').textContent = 'ACTIVE'
+    setRangeInputs(range)
+  }
+}
+
+/** @param {string} message @param {boolean} isError */
+function setChartDataMessage(message, isError) {
+  chartDataMessage.textContent = message
+  chartDataMessage.classList.toggle('error', isError)
+}
+
+function undo() {
+  if (editorState.isPlaying) return
+  const result = undoHistory(history, createSnapshot())
+  if (result === null) return
+  history = result.history
+  restoreSnapshot(result.snapshot)
+}
+
+function redo() {
+  if (editorState.isPlaying) return
+  const result = redoHistory(history, createSnapshot())
+  if (result === null) return
+  history = result.history
+  restoreSnapshot(result.snapshot)
+}
+
+function recordHistory() {
+  history = commitHistory(history, createSnapshot())
+}
+
+/** @returns {EditorSnapshot} */
+function createSnapshot() {
+  return structuredClone({ chart, state: editorState })
+}
+
+/** @param {EditorSnapshot} snapshot */
+function restoreSnapshot(snapshot) {
+  chart = snapshot.chart
+  editorState = { ...snapshot.state, isPlaying: false }
+  syncChartInputs()
+  saveChart()
+  if (chart.youtubeVideoId !== '') void cueYouTubeVideo(chart.youtubeVideoId)
+  else if (youtubePlayer !== null) {
+    youtubePlayer.pause()
+    resetYouTubeClock(false)
+  }
 }
 
 /** @param {import('./chart/schema.js').TimingRange} timingRange */
@@ -292,6 +825,10 @@ function setGrid(denominator) {
 /** @param {import('./editor/commands.js').EditorState} state */
 function updateState(state) {
   editorState = state
+  if (!editorState.isPlaying && youtubePlayer !== null) {
+    youtubePlayer.seekToMs(editorState.positionMs)
+    youtubeClock = createMediaClock(editorState.positionMs, performance.now(), false)
+  }
 }
 
 function saveChart() {
@@ -303,12 +840,9 @@ function saveChart() {
 function loadChart() {
   const stored = localStorage.getItem(STORAGE_KEY)
   if (stored !== null) {
-    try {
-      const validation = validateChart(JSON.parse(stored))
-      if (validation.ok) return validation.chart
-    } catch {
-      localStorage.removeItem(STORAGE_KEY)
-    }
+    const result = parseChartJson(stored)
+    if (result.ok) return result.chart
+    localStorage.removeItem(STORAGE_KEY)
   }
 
   return /** @type {import('./chart/schema.js').Chart} */ ({
@@ -347,8 +881,22 @@ function getElement(selector) {
 }
 
 /** @param {string} selector */
+function getSelect(selector) {
+  const element = document.querySelector(selector)
+  if (!(element instanceof HTMLSelectElement)) throw new Error(`Missing ${selector}`)
+  return element
+}
+
+/** @param {string} selector */
 function getInput(selector) {
   const element = document.querySelector(selector)
   if (!(element instanceof HTMLInputElement)) throw new Error(`Missing ${selector}`)
+  return element
+}
+
+/** @param {string} selector */
+function getButton(selector) {
+  const element = document.querySelector(selector)
+  if (!(element instanceof HTMLButtonElement)) throw new Error(`Missing ${selector}`)
   return element
 }

@@ -27,6 +27,14 @@ npm run build
 - 整数 millisecond のノートデータ
 - global BPM と range BPM のハイブリッド timing
 - 2 レーン Canvas エディタと localStorage 保存
+- Chart JSON の import/export
+- 中央値ベースの Tap tempo と global/range BPM への適用
+- 動画再生中のanchor調整に使えるglobal/range対応メトロノーム
+- YouTube URL、短縮 URL、video ID の読み込み
+- YouTube IFrame Playerとeditorのplay/pause/seek同期
+- 250ms再同期と50ms drift補正を行うYouTube時刻補間
+- PERFECT/GREAT/GOOD/MISS判定、score、comboの純粋ロジック
+- beat pulse、hi-speed、pause menu、resultを備えたPlay mode
 - timing、譜面 validation、編集 command の単体テスト
 
 エディタ操作:
@@ -37,3 +45,13 @@ npm run build
 - `ArrowUp` / `ArrowDown`: 前後のグリッドへ移動
 - `Enter`: 次のノートを選択
 - `Backspace`: 選択ノートを削除。未選択なら前のノートを選択
+- `Command/Ctrl + Z`: 元に戻す
+- `Command/Ctrl + Shift + Z`: やり直す
+- `Tap tempo` 領域にフォーカス中の `Tab`: BPM を計測
+
+Play操作:
+
+- `Space`: 再生・一時停止
+- `A S D F` / `J K L ;`: 左右レーン入力
+- `ArrowUp` / `ArrowDown`: hi-speedを0.25xずつ変更
+- `Escape`: pause menu

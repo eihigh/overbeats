@@ -21,6 +21,9 @@
           <span class="mode-label">CHART EDITOR / v0.1</span>
         </div>
         <div class="transport">
+          <button id="mode-button" class="mode-button" type="button">PLAY CHART</button>
+          <button id="undo-button" class="history-button" type="button" aria-label="元に戻す" title="元に戻す (Command+Z)">↶</button>
+          <button id="redo-button" class="history-button" type="button" aria-label="やり直す" title="やり直す (Command+Shift+Z)">↷</button>
           <button id="play-button" class="transport-button" type="button" aria-label="再生または一時停止">
             <span id="play-icon" aria-hidden="true">▶</span>
           </button>
@@ -30,6 +33,23 @@
       </header>
 
       <main class="workspace">
+        <section class="media-panel" aria-label="YouTube 動画">
+          <div class="media-heading">
+            <span class="eyebrow">YOUTUBE SOURCE</span>
+            <span id="video-state">NO VIDEO</span>
+          </div>
+          <div class="player-frame">
+            <div id="youtube-player" class="player-placeholder">NO VIDEO LOADED</div>
+          </div>
+          <form id="video-form" class="video-form">
+            <label>URL OR VIDEO ID
+              <input id="video-source" type="text" autocomplete="off" placeholder="youtube.com/watch?v=..." />
+            </label>
+            <button class="command-button" type="submit">LOAD VIDEO</button>
+          </form>
+          <p id="video-message" class="data-message" role="status">READY FOR SOURCE</p>
+        </section>
+
         <section class="highway-section" aria-label="譜面">
           <div class="section-heading">
             <div>
@@ -43,6 +63,35 @@
           </div>
           <div class="highway-wrap">
             <canvas id="highway" tabindex="0" aria-label="2レーン譜面表示"></canvas>
+            <div id="play-hud" class="play-hud" hidden>
+              <output id="judgment-output">READY</output>
+              <div><strong id="combo-output">0</strong><span>COMBO</span></div>
+              <div><strong id="score-output">0</strong><span>SCORE</span></div>
+              <output id="speed-output">1.00x</output>
+            </div>
+            <section id="pause-menu" class="pause-menu" aria-labelledby="pause-title" hidden>
+              <span class="eyebrow">PLAY SUSPENDED</span>
+              <h3 id="pause-title">PAUSED</h3>
+              <button id="resume-play" type="button">RESUME</button>
+              <button id="exit-play" type="button">EXIT TO EDITOR</button>
+            </section>
+            <section id="result-view" class="result-view" aria-labelledby="result-title" hidden>
+              <span class="eyebrow">CHART COMPLETE</span>
+              <h3 id="result-title">RESULT</h3>
+              <output id="result-score">0</output>
+              <span class="result-score-label">SCORE</span>
+              <dl>
+                <div><dt>PERFECT</dt><dd id="result-perfect">0</dd></div>
+                <div><dt>GREAT</dt><dd id="result-great">0</dd></div>
+                <div><dt>GOOD</dt><dd id="result-good">0</dd></div>
+                <div><dt>MISS</dt><dd id="result-miss">0</dd></div>
+                <div><dt>MAX COMBO</dt><dd id="result-max-combo">0</dd></div>
+              </dl>
+              <div class="result-actions">
+                <button id="retry-play" type="button">RETRY</button>
+                <button id="result-exit-play" type="button">EDITOR</button>
+              </div>
+            </section>
             <div class="lane-labels" aria-hidden="true">
               <span>LEFT · A S D F</span>
               <span>J K L ; · RIGHT</span>
@@ -72,6 +121,27 @@
               <label>BPM<input id="global-bpm" type="number" min="1" step="0.01" value="180" /></label>
               <label>ANCHOR MS<input id="global-anchor" type="number" step="1" value="0" /></label>
             </div>
+            <button id="metronome-button" class="metronome-button" type="button" aria-pressed="false">
+              <span aria-hidden="true">&#9834;</span> METRONOME OFF
+            </button>
+          </section>
+
+          <section class="inspector-section">
+            <div class="inspector-title">
+              <span class="eyebrow">TAP TEMPO</span>
+              <output id="tap-bpm">-- BPM</output>
+            </div>
+            <button id="tap-pad" class="tap-pad" type="button">FOCUS + PRESS TAB</button>
+            <div class="tap-actions">
+              <label>APPLY TO
+                <select id="tap-target">
+                  <option value="global">GLOBAL</option>
+                  <option value="range">RANGE</option>
+                </select>
+              </label>
+              <button id="apply-tap-bpm" class="command-button" type="button" disabled>APPLY BPM</button>
+            </div>
+            <p id="tap-message" class="data-message" role="status">TAP TWICE TO MEASURE</p>
           </section>
 
           <section class="inspector-section range-section">
@@ -90,6 +160,19 @@
             <p id="range-error" class="field-error" role="alert"></p>
           </section>
 
+          <section class="inspector-section">
+            <div class="inspector-title">
+              <span class="eyebrow">CHART DATA</span>
+              <span class="data-version">JSON / V1</span>
+            </div>
+            <div class="data-actions">
+              <button id="export-chart" class="command-button" type="button">EXPORT JSON</button>
+              <button id="import-chart" class="command-button" type="button">IMPORT JSON</button>
+            </div>
+            <input id="chart-file" class="visually-hidden" type="file" accept="application/json,.json" />
+            <p id="chart-data-message" class="data-message" role="status"></p>
+          </section>
+
           <section class="inspector-section note-status">
             <span class="eyebrow">SELECTION</span>
             <output id="selection-output">NO NOTE SELECTED</output>
@@ -99,7 +182,7 @@
 
       <footer class="command-strip">
         <span><kbd>SPACE</kbd> PLAY / PAUSE</span>
-        <span><kbd>↑ ↓</kbd> STEP GRID</span>
+        <span id="arrow-help"><kbd>↑ ↓</kbd> STEP GRID</span>
         <span><kbd>ENTER</kbd> NEXT NOTE</span>
         <span><kbd>⌫</kbd> PREVIOUS / DELETE</span>
         <span class="command-accent">TYPE FAST. STAY ON BEAT.</span>
