@@ -24,6 +24,8 @@ MVP に含めないもの:
 - モバイル・タッチ操作
 - YouTube 以外の音源
 
+対応画面は viewport 幅 1024px 以上の横向きタブレット・デスクトップとする。縦積みレイアウトは設けず、1023px 以下ではアプリを起動せず非対応画面を表示する。入力遅延と音声同期の制約から、スマートフォンは画面幅を満たす場合も動作保証対象外とする。
+
 ## 2. 技術方針
 
 - Vanilla HTML/CSS/JavaScript の ES Modules で実装する。UI フレームワークは導入しない。
@@ -297,140 +299,146 @@ editor.laneRight: KeyJ, KeyK, KeyL, Semicolon
 
 成果物:
 
-- Vite、Vitest、TypeScript 7 の設定
-- HTML shell、CSS variables、ES Modules entry point
-- `dev`、`test`、`typecheck`、`build` scripts
+- [x] Vite、Vitest、TypeScript 7 の設定
+- [x] HTML shell、CSS variables、ES Modules entry point
+- [x] `dev`、`test`、`typecheck`、`build` scripts
 
 受け入れ条件:
 
-- 各 npm script が成功する。
-- `dist/` を静的サーバーで開き、初期画面が表示される。
-- JSDoc の不正な型代入で typecheck が失敗することを一度確認できる。
+- [x] 各 npm script が成功する。
+- [ ] `dist/` を静的サーバーで開き、初期画面が表示される。
+- [x] JSDoc の不正な型代入で typecheck が失敗することを一度確認できる。
 
 ### Phase 1: Chart core
 
 実装内容:
 
-- chart typedef と version 1 validator
-- millisecond 正規化と effective timing の解決
-- global/range の grid 候補生成、最近傍 grid、前後 grid の計算
-- localStorage repository と JSON import/export
+- [x] chart typedef と version 1 validator
+- [x] millisecond 正規化と effective timing の解決
+- [x] global/range の grid 候補生成、最近傍 grid、前後 grid の計算
+- [x] localStorage への自動保存と復元
+- [ ] JSON import/export
 
 受け入れ条件:
 
-- 全 9 grid でノート位置が整数 ms として保存される。
-- range 内では range BPM、範囲外では global BPM の grid が選ばれる。
-- range 境界の直前・境界上・直後で effective timing と前後 grid が正しい。
-- 不正な lane、BPM、重複 note、重複 range、未知 version を拒否する。
-- 保存した譜面がリロード後に同一内容で復元される。
+- [x] 全 9 grid でノート位置が整数 ms として保存される。
+- [x] range 内では range BPM、範囲外では global BPM の grid が選ばれる。
+- [x] range 境界の直前・境界上・直後で effective timing と前後 grid が正しい。
+- [x] 不正な lane、BPM、重複 note、重複 range、未知 version を拒否する。
+- [x] 保存した譜面がリロード後に同一内容で復元される。
 
 ### Phase 2: Editor core
 
 実装内容:
 
-- `editor/commands` の純粋関数
-- キーボード dispatcher
-- Canvas 譜面表示と現在位置、選択表示
-- undo/redo を command 実行前後の state snapshot で実装する。履歴上限は 100
+- [x] `editor/commands` の純粋関数
+- [x] キーボード dispatcher
+- [x] Canvas 譜面表示と現在位置、選択表示
+- [ ] undo/redo を command 実行前後の state snapshot で実装する。履歴上限は 100
 
 受け入れ条件:
 
-- concept に記載された全編集操作をキーボードだけで実行できる。
-- 既存位置への連続入力で、同一 lane のノーツが有効 BPM の grid 間隔で未来へ並ぶ。
-- 連続入力が range 境界を越えると、次のノートから切り替わった BPM の grid に従う。
-- 再生中に編集コマンドを押しても state が変化しない。
-- undo/redo で追加、削除、global timing、timing range の変更を戻せる。
+- [x] concept に記載された全編集操作をキーボードだけで実行できる。
+- [x] 既存位置への連続入力で、同一 lane のノーツが有効 BPM の grid 間隔で未来へ並ぶ。
+- [x] 連続入力が range 境界を越えると、次のノートから切り替わった BPM の grid に従う。
+- [x] 再生中に編集コマンドを押しても state が変化しない。
+- [ ] undo/redo で追加、削除、global timing、timing range の変更を戻せる。
 
 ### Phase 3: YouTube とテンポ調整
 
 実装内容:
 
-- YouTube adapter と API loading/error state
-- editor の play/pause/seek 同期
-- Tap tempo、global timing、timing range の編集 UI
-- YouTube URL から video ID を抽出する helper
+- [ ] YouTube adapter と API loading/error state
+- [ ] editor の play/pause/seek 同期
+- [ ] Tap tempo UI
+- [x] global timing、timing range の編集 UI
+- [ ] YouTube URL から video ID を抽出する helper
 
 受け入れ条件:
 
-- 通常 URL、短縮 URL、video ID のいずれでも動画を読み込める。
-- 動画の一時停止位置と editor の position 表示が一致する。
-- 120 BPM 相当の Tab 入力から妥当な候補値が得られる。
-- BPM 候補を global と選択中 range のどちらにも適用できる。
-- 無効、埋め込み禁止、削除済み動画で復帰可能なエラー UI を表示する。
+- [ ] 通常 URL、短縮 URL、video ID のいずれでも動画を読み込める。
+- [ ] 動画の一時停止位置と editor の position 表示が一致する。
+- [ ] 120 BPM 相当の Tab 入力から妥当な候補値が得られる。
+- [ ] BPM 候補を global と選択中 range のどちらにも適用できる。
+- [ ] 無効、埋め込み禁止、削除済み動画で復帰可能なエラー UI を表示する。
 
 ### Phase 4: Play core
 
 実装内容:
 
-- Canvas lane renderer と beat pulse
-- YouTube 時刻補間
-- judge、score、combo
-- hi-speed と pause menu
-- result view
+- [ ] Canvas lane renderer と beat pulse
+- [ ] YouTube 時刻補間
+- [ ] judge、score、combo
+- [ ] hi-speed と pause menu
+- [ ] result view
 
 受け入れ条件:
 
-- 判定境界の直前、境界上、直後を unit test で区別できる。
-- 同 lane の高密度ノーツでも各入力が別ノートに 1 回だけ割り当たる。
-- hi-speed 変更で判定結果が変化しない。
-- seek/buffering 後にノーツ表示と動画時刻が再同期する。
-- 1 曲完走後に判定合計が総ノーツ数と一致する。
+- [ ] 判定境界の直前、境界上、直後を unit test で区別できる。
+- [ ] 同 lane の高密度ノーツでも各入力が別ノートに 1 回だけ割り当たる。
+- [ ] hi-speed 変更で判定結果が変化しない。
+- [ ] seek/buffering 後にノーツ表示と動画時刻が再同期する。
+- [ ] 1 曲完走後に判定合計が総ノーツ数と一致する。
 
 ### Phase 5: Key config と Library
 
 実装内容:
 
-- key capture UI、衝突検証、設定保存
-- chart 一覧、新規作成、複製、削除
-- import/export UX と確認 dialog
-- サンプル譜面
+- [ ] key capture UI、衝突検証、設定保存
+- [ ] chart 一覧、新規作成、複製、削除
+- [ ] import/export UX と確認 dialog
+- [ ] サンプル譜面
 
 受け入れ条件:
 
-- ブラウザ再起動後もキー設定と譜面が残る。
-- 特殊配列を想定し、表示文字が変わっても `code` による action が発火する。
-- 不正 JSON の import で既存データが失われない。
-- 削除は確認後のみ実行される。
+- [x] ブラウザ再起動後も譜面が残る。
+- [ ] ブラウザ再起動後もキー設定が残る。
+- [ ] 特殊配列を想定し、表示文字が変わっても設定した `code` による action が発火する。
+- [ ] 不正 JSON の import で既存データが失われない。
+- [ ] 削除は確認後のみ実行される。
 
 ### Phase 6: 仕上げと公開
 
 実装内容:
 
-- desktop 1280x720 と 1920x1080 での responsive 調整
-- devicePixelRatio 対応 Canvas
-- visibility change、フォーカス喪失、YouTube error の処理
-- GitHub Actions で test/typecheck/build
-- GitHub Pages deploy workflow
-- README に起動方法、操作、譜面 JSON 仕様を記載
+- [x] tablet landscape 1024x768、desktop 1280x720 と 1920x1080 での responsive 調整
+- [x] 譜面領域と lane action を `100dvh` 内へ収める
+- [x] devicePixelRatio 対応 Canvas
+- [ ] visibility change、フォーカス喪失、YouTube error の処理
+- [ ] GitHub Actions で test/typecheck/build
+- [ ] GitHub Pages deploy workflow
+- [x] README に起動方法と操作を記載
+- [ ] README に譜面 JSON 仕様を記載
 
 受け入れ条件:
 
-- Chrome、Firefox、Safari の現行版で主要フローを手動確認する。
-- 1,000 notes の譜面を 60 fps 目標で表示できる。
-- タブ切り替え時に自動 pause し、復帰時に勝手に再生しない。
-- CI が成功し、公開 URL でサンプル譜面を編集・プレイできる。
+- [ ] Chrome、Firefox、Safari の現行版で主要フローを手動確認する。
+- [ ] 1,000 notes の譜面を 60 fps 目標で表示できる。
+- [ ] タブ切り替え時に自動 pause し、復帰時に勝手に再生しない。
+- [ ] CI が成功し、公開 URL でサンプル譜面を編集・プレイできる。
 
 ## 7. テスト戦略
 
 単体テストを厚くする領域:
 
-- integer millisecond の正規化
-- global/range の effective timing 解決と境界条件
-- 全 grid の候補生成、クオンタイズ、同距離ルール
-- editor command の追加、衝突時繰り上げ、選択、削除、移動
-- chart validator と migration entry point
-- 判定窓の境界、候補選択、MISS 掃き出し
-- score と combo
-- tap tempo の中央値、reset 条件
-- key binding の重複検証
+- [x] integer millisecond の正規化
+- [x] global/range の effective timing 解決と境界条件
+- [ ] 全 grid の候補生成、クオンタイズ、同距離ルール
+- [x] editor command の追加、衝突時繰り上げ、選択、削除、移動
+- [x] chart validator
+- [ ] chart migration entry point
+- [ ] 判定窓の境界、候補選択、MISS 掃き出し
+- [ ] score と combo
+- [ ] tap tempo の中央値、reset 条件
+- [ ] key binding の重複検証
 
 手動確認が必要な領域:
 
-- YouTube autoplay 制約と iframe error
-- 音声と Canvas の体感同期
-- 高密度連打時の視認性と入力感
-- 特殊配列での key capture
-- ブラウザ間の keyboard event と Canvas 表示
+- [ ] YouTube autoplay 制約と iframe error
+- [ ] 音声と Canvas の体感同期
+- [ ] 高密度連打時の視認性と入力感
+- [ ] 特殊配列での key capture
+- [ ] ブラウザ間の keyboard event と Canvas 表示
 
 Phase 4 完了後に、global 180 BPM から range 240 BPM へ変化する 1/32 と、global 160 BPM に range 変動を含む 1/24 の検証用譜面を作り、境界前後の見た目、入力、判定を比較する。
 

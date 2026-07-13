@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#171815" />
+    <title>overbeats editor</title>
+  </head>
+  <body>
+    <main class="unsupported-screen" aria-labelledby="unsupported-title">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
+      <p>OVERBEATS / DISPLAY REQUIREMENT</p>
+      <h1 id="unsupported-title">横向きのタブレット以上で開いてください</h1>
+      <span>最小幅 1024px。安定した入力と音声同期のため、スマートフォンは対応対象外です。</span>
+    </main>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
+          <h1>overbeats</h1>
+          <span class="mode-label">CHART EDITOR / v0.1</span>
+        </div>
+        <div class="transport">
+          <button id="play-button" class="transport-button" type="button" aria-label="再生または一時停止">
+            <span id="play-icon" aria-hidden="true">▶</span>
+          </button>
+          <output id="position-output" class="timecode">00:00.000</output>
+          <span id="save-state" class="save-state">LOCAL / SAVED</span>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="highway-section" aria-label="譜面">
+          <div class="section-heading">
+            <div>
+              <span class="eyebrow">TIMELINE</span>
+              <h2 id="chart-title">Untitled velocity</h2>
+            </div>
+            <div class="timing-readout">
+              <span id="active-source">GLOBAL</span>
+              <strong id="active-bpm">180 BPM</strong>
+            </div>
+          </div>
+          <div class="highway-wrap">
+            <canvas id="highway" tabindex="0" aria-label="2レーン譜面表示"></canvas>
+            <div class="lane-labels" aria-hidden="true">
+              <span>LEFT · A S D F</span>
+              <span>J K L ; · RIGHT</span>
+            </div>
+          </div>
+          <div class="lane-actions">
+            <button type="button" data-lane="0"><kbd>A S D F</kbd><span>LEFT NOTE</span></button>
+            <button type="button" data-lane="1"><span>RIGHT NOTE</span><kbd>J K L ;</kbd></button>
+          </div>
+        </section>
+
+        <aside class="inspector" aria-label="譜面設定">
+          <section class="inspector-section">
+            <div class="inspector-title">
+              <span class="eyebrow">QUANTIZE</span>
+              <output id="grid-output">1 / 16</output>
+            </div>
+            <div id="grid-control" class="grid-control" aria-label="グリッド選択"></div>
+          </section>
+
+          <section class="inspector-section">
+            <div class="inspector-title">
+              <span class="eyebrow">GLOBAL TIMING</span>
+              <span class="status-dot"></span>
+            </div>
+            <div class="field-grid">
+              <label>BPM<input id="global-bpm" type="number" min="1" step="0.01" value="180" /></label>
+              <label>ANCHOR MS<input id="global-anchor" type="number" step="1" value="0" /></label>
+            </div>
+          </section>
+
+          <section class="inspector-section range-section">
+            <div class="inspector-title">
+              <span class="eyebrow">RANGE OVERRIDE</span>
+              <span id="range-state">ACTIVE</span>
+            </div>
+            <div class="range-rail" aria-hidden="true"><span></span></div>
+            <div class="field-grid range-fields">
+              <label>START MS<input id="range-start" type="number" min="0" step="1" value="10000" /></label>
+              <label>END MS<input id="range-end" type="number" min="1" step="1" value="20000" /></label>
+              <label>BPM<input id="range-bpm" type="number" min="1" step="0.01" value="220" /></label>
+              <label>ANCHOR MS<input id="range-anchor" type="number" step="1" value="10000" /></label>
+            </div>
+            <button id="apply-range" class="command-button" type="button">APPLY RANGE</button>
+            <p id="range-error" class="field-error" role="alert"></p>
+          </section>
+
+          <section class="inspector-section note-status">
+            <span class="eyebrow">SELECTION</span>
+            <output id="selection-output">NO NOTE SELECTED</output>
+          </section>
+        </aside>
+      </main>
+
+      <footer class="command-strip">
+        <span><kbd>SPACE</kbd> PLAY / PAUSE</span>
+        <span><kbd>↑ ↓</kbd> STEP GRID</span>
+        <span><kbd>ENTER</kbd> NEXT NOTE</span>
+        <span><kbd>⌫</kbd> PREVIOUS / DELETE</span>
+        <span class="command-accent">TYPE FAST. STAY ON BEAT.</span>
+      </footer>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
